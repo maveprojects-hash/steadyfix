@@ -1302,3 +1302,18 @@ if "T.fleet_vehicle_assignments=" not in html:
 if "fleet_vehicle_assignments'].includes(p.table)" not in html:
     raise SystemExit("Andy client can bypass the Fleet assignment RPC workflow")
 print("Andy Fleet assignment search and read-only safeguards: PASS")
+
+# Header industry switching must preserve the previous primary as a secondary activity.
+switch_start = html.find("async function savePrimaryIndustry(slug){")
+switch_end = html.find("\nasync function saveIndustryProfile(){", switch_start)
+switch_block = html[switch_start:switch_end] if switch_start >= 0 and switch_end >= 0 else ""
+for marker in [
+    "const current=INDUSTRY_PROFILE?.primary_industry_slug;",
+    "const secondary=[...new Set((INDUSTRY_PROFILE?.secondary_industry_slugs||[]).filter(x=>x!==slug))];",
+    "if(current&&current!==slug&&!secondary.includes(current)&&secondary.length<8)secondary.push(current);",
+    "secondary_industry_slugs:secondary",
+    ".eq('company_id',me.company_id)",
+]:
+    if marker not in switch_block:
+        raise SystemExit("Header industry switch does not preserve company activities safely: " + marker)
+print("Header industry switch preserves the previous primary and company-scoped secondary activities: PASS")

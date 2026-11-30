@@ -167,7 +167,7 @@ if not industry_js.exists():
     raise SystemExit("Missing industry workspace module")
 subprocess.run(["node", "--check", str(industry_js)], check=True)
 industry_code = industry_js.read_text(encoding="utf-8")
-if '<script src="industry_workspaces.js?v=20261127-industry-color-identities">' not in html:
+if '<script src="industry_workspaces.js?v=20261130-distinct-industry-palettes">' not in html:
     raise SystemExit("Industry workspace asset must be cache-busted after workspace updates")
 for marker in [
     "SF_INDUSTRY_THEMES",
@@ -178,13 +178,17 @@ for marker in [
     "automation: { accent:'#d62828', highlight:'#2878c8', nav:'#1b2831'",
     "'fleet-management':",
     "workshops:",
-    "workshops: { accent:'#b58a45', highlight:'#e8d8b5'",
+    "workshops: { accent:'#477a45', highlight:'#e8d8b5', nav:'#344b32'",
     "'logistics-transport':",
     "'logistics-transport': { accent:'#1d6fa5', highlight:'#2b9bd6'",
     "'hospitality-tourism':",
-    "'hospitality-tourism': { accent:'#7c3aed', highlight:'#a78bfa', nav:'#35205f', bg:'#f3effa'",
+    "'hospitality-tourism': { accent:'#b7791f', highlight:'#e8b04a', nav:'#3f321c', bg:'#fbf6e9'",
     "'food-beverage':",
-    "'food-beverage': { accent:'#c2410c', highlight:'#fb923c', nav:'#54220e', bg:'#fff4ec'",
+    "'food-beverage': { accent:'#be123c', highlight:'#fb7185', nav:'#4c1025', bg:'#fff1f2'",
+    "'property-management-facilities': { accent:'#4d7c0f', highlight:'#84cc16', nav:'#263b0a', bg:'#f3f7e8'",
+    "'construction-project-management': { accent:'#c2410c', highlight:'#fb923c', nav:'#54220e'",
+    "'manufacturing-industrial': { accent:'#0e7490', highlight:'#22d3ee'",
+    "'general-maintenance': { accent:'#475569', highlight:'#94a3b8'",
     "'property-management-facilities':",
     "automation:",
     "Copier and office equipment service visit",

@@ -1257,7 +1257,7 @@ for marker in [
     "fleet_vehicle_assignments: [",
     "table === \"fleet_vehicle_assignments\"",
     "Fleet assignment records are read-only through Andy",
-    "fleet_vehicle_assignments"].includes(p.table)
+
     "assigned_user_name",
     'table === "fleet_vehicle_assignments" ? "assigned_at"',
 ]:
@@ -1265,4 +1265,6 @@ for marker in [
         raise SystemExit(f"Missing Andy Fleet read-only safeguard: {marker}")
 if "T.fleet_vehicle_assignments=" not in app_code:
     raise SystemExit("Andy is missing the Fleet assignment search schema")
+if "fleet_vehicle_assignments"].includes(p.table)" not in app_code:
+    raise SystemExit("Andy client can bypass the Fleet assignment RPC workflow")
 print("Andy Fleet assignment search and read-only safeguards: PASS")

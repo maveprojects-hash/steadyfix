@@ -11,12 +11,12 @@ const MODEL = env("ASSISTANT_MODEL") || "claude-haiku-5-5";
 const DAILY_LIMIT = Number(env("ASSISTANT_DAILY_LIMIT")) || 60;
 const MAX_STEPS = 6;
 const CONFIGURABLE_MODULES = ["work_orders","assets","service_contracts","stock_items","purchase_orders","customers","inv","suppliers","pm_schedules","chk","fleet","rep","ohs","damage_reports","shutdowns","logistics_ops"];
-const READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events", "fleet_vehicle_assignments", "fleet_vehicle_assignments"];
+const READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events", "fleet_vehicle_assignments"];
 const ALLOWED = [
   "work_orders", "assets", "stock_items", "sensors", "readings", "pm_schedules", "purchase_orders", "shutdowns", "damage_reports", "expenses", "customers",
   "suppliers", "vehicles", "workshop_jobs", "ohs_inspections", "ohs_hazards", "ohs_incidents", "ohs_ppe", "ohs_training",
   "ohs_regs", "fire_equipment", "fire_inspections", "checklist_templates",
-  "documents", "logistics_shipments", "logistics_tracking_events",
+  "documents", "logistics_shipments", "logistics_tracking_events", "fleet_vehicle_assignments",
 ];
 
 const TOOLS = [

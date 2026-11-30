@@ -156,7 +156,7 @@ async function runTool(name, input, st) {
     // Stock quantity is stored per site in stock_levels, not on the stock_items catalogue row.
     const derivedFields = table === "stock_items" ? new Set(["on_hand"]) : new Set();
     for (const [k, v] of Object.entries(input.where || {})) if (known.has(k) && !derivedFields.has(k)) q = q.eq(k, v);
-    let r = await q.order(table === "logistics_tracking_events" ? "event_at" : "created_at", { ascending: false });
+    let r = await q.order(table === "logistics_tracking_events" ? "event_at" : table === "fleet_vehicle_assignments" ? "assigned_at" : "created_at", { ascending: false });
     if (r.error) r = await q;
     if (r.error) return `Error: ${r.error.message}`;
     let rows = r.data || [];

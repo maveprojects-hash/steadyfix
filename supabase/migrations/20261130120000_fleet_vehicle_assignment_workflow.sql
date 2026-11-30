@@ -209,7 +209,11 @@ for each row execute function public.sync_fleet_vehicle_assignment_status();
 
 drop trigger if exists vehicles_assignment_status_guard on public.vehicles;
 create trigger vehicles_assignment_status_guard
-before insert or update of status,company_id,site_id on public.vehicles
+before insert or update of status on public.vehicles
+for each row execute function public.guard_fleet_vehicle_status();
+drop trigger if exists vehicles_assignment_identity_guard on public.vehicles;
+create trigger vehicles_assignment_identity_guard
+before update of company_id,site_id on public.vehicles
 for each row execute function public.guard_fleet_vehicle_status();
 
 create or replace function public.assign_fleet_vehicle(

@@ -8,6 +8,39 @@ const CORS = {
 const json = (body: Record<string, unknown>, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 const env = (name: string) => (Deno.env.get(name) ?? "").trim();
+const MAX_REQUEST_BYTES = 13_000_000;
+
+async function readJsonBody(request: Request): Promise<Record<string, unknown>> {
+  const declaredLength = Number(request.headers.get("content-length") ?? 0);
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_REQUEST_BYTES) {
+    throw new Error("Request body is too large");
+  }
+  if (!request.body) throw new Error("Request body is required");
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_REQUEST_BYTES) {
+      await reader.cancel();
+      throw new Error("Request body is too large");
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("JSON body must be an object");
+  }
+  return parsed as Record<string, unknown>;
+}
 
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -24,7 +57,13 @@ Deno.serve(async (request: Request) => {
   if (!resendKey || !from) return json({ error: "Document email is not configured. Set RESEND_API_KEY and DOCUMENT_EMAIL_FROM." }, 503);
 
   let body: Record<string, unknown>;
-  try { body = await request.json(); } catch { return json({ error: "Invalid JSON body" }, 400); }
+  try {
+    body = await readJsonBody(request);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Invalid JSON body";
+    if (message === "Request body is too large") return json({ error: message }, 413);
+    return json({ error: "Invalid JSON body" }, 400);
+  }
   const documentId = String(body.document_id ?? "");
   const requestedSiteId = body.site_id == null ? null : String(body.site_id);
   const recipient = String(body.recipient ?? "").trim().toLowerCase();

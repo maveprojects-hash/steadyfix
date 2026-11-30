@@ -347,7 +347,7 @@ if "priorityTabs" not in html or "industryBanner" not in html:
     raise SystemExit("Industry templates are not personalising dashboard section order")
 
 # The main dashboard must query and render only the selected industry's enabled modules.
-dashboard_code = html.split("async function dash(){", 1)[1].split("\\nconst SH=", 1)[0]
+dashboard_code = html.split("async function dash(){", 1)[1].split("\nconst SH=", 1)[0]
 for marker in [
     "const dashboardModules=new Set",
     "sfIndustryModules(slug)",

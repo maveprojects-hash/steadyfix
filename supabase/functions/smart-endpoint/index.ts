@@ -11,11 +11,12 @@ const MODEL = env("ASSISTANT_MODEL") || "claude-haiku-5-5";
 const DAILY_LIMIT = Number(env("ASSISTANT_DAILY_LIMIT")) || 60;
 const MAX_STEPS = 6;
 const CONFIGURABLE_MODULES = ["work_orders","assets","service_contracts","stock_items","purchase_orders","customers","inv","suppliers","pm_schedules","chk","fleet","rep","ohs","damage_reports","shutdowns","logistics_ops"];
-const READ_ONLY_TABLES = ["stock_items", "sensors", "readings"];
+const READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events"];
 const ALLOWED = [
   "work_orders", "assets", "stock_items", "sensors", "readings", "pm_schedules", "purchase_orders", "shutdowns", "damage_reports", "expenses", "customers",
   "suppliers", "vehicles", "workshop_jobs", "ohs_inspections", "ohs_hazards", "ohs_incidents", "ohs_ppe", "ohs_training",
   "ohs_regs", "fire_equipment", "fire_inspections", "checklist_templates",
+  "documents", "logistics_shipments", "logistics_tracking_events",
 ];
 
 const TOOLS = [
@@ -38,8 +39,8 @@ const TOOLS = [
 ];
 
 function buildPrompt(ctx, memory, schema) {
-  return `You are the STEADYFIX assistant, a practical maintenance and OHS (occupational health and safety) helper built into the STEADYFIX CMMS app. You help owners, managers and staff run their sites.
-Today is ${ctx.today}. The user is ${ctx.user_name || "the user"} (${ctx.role || "staff"}), working on the site "${ctx.site_name || "their site"}".
+  return `You are Andy, the STEADYFIX AI operations director inside the CMMS. You help owners, managers and staff coordinate work across their company's departments.
+Today is ${ctx.today}. The user is ${ctx.user_name || "the user"} (${ctx.role || "staff"}), working on the site "${ctx.site_name || "their site"}". Active department: ${ctx.active_department || "dashboard"}. Treat this as navigation context only; it never grants permissions.
 
 Verified company industry profile (loaded server-side from the authenticated company record):
 ${JSON.stringify(ctx.industry_profile || {})}
@@ -103,7 +104,7 @@ async function runTool(name, input, st) {
   const needTable = ["search_records", "propose_create", "propose_update"].includes(name);
   if (needTable && (!ALLOWED.includes(table) || !schema[table])) return `Error: table "${table}" is not available. Use one of: ${Object.keys(schema).filter((t) => ALLOWED.includes(t)).join(", ")}`;
   const sch = needTable ? schema[table] : null;
-  if ((name === "propose_create" || name === "propose_update") && READ_ONLY_TABLES.includes(table)) return table === "stock_items" ? "Error: stock records can be searched, but stock quantity and value changes must use the audited stock adjustment workflow." : "Error: sensor configuration and measurement records are read-only in the assistant.";
+  if ((name === "propose_create" || name === "propose_update") && READ_ONLY_TABLES.includes(table)) return table === "stock_items" ? "Error: stock records can be searched, but stock quantity and value changes must use the audited stock adjustment workflow." : ["documents","logistics_shipments","logistics_tracking_events"].includes(table) ? "Error: document and shipment records are read-only through Andy. Use the approved Quotes & Invoices or Logistics workflow so numbering, conversion and tracking audit safeguards remain intact." : "Error: sensor configuration and measurement records are read-only in the assistant.";
 
   if (name === "search_records" && table === "readings") {
     let sensorQuery = sb.from("sensors").select("id,name,kind,unit")
@@ -139,14 +140,20 @@ async function runTool(name, input, st) {
       ? "id,name,kind,unit,alert_min,alert_max,created_at"
       : table === "vehicles"
         ? "id,company_id,site_id,name,reg_no,odometer_km,next_service_km,status,make_model,vin,next_service_date,license_expiry,speed_limit,last_lat,last_lng,last_speed,last_seen,created_at"
-        : "*";
+        : table === "documents"
+          ? "id,company_id,site_id,kind,number,customer_id,customer_name,issue_date,due_date,status,currency,vat_rate,lines,notes,subtotal,vat_amount,total,converted_from,reference,sales_rep,discount_pct,discount_amount,paid_amount,contract_type,start_date,end_date,billing_cycle,monthly_fee,response_hours,included_pages,overage_rate,covered_devices,created_at"
+          : table === "logistics_shipments"
+            ? "id,company_id,site_id,waybill_no,tracking_no,sender_name,recipient_name,recipient_phone,origin_address,destination_address,parcel_description,package_count,weight_kg,service_level,status,expected_delivery,dispatched_at,delivered_at,pod_recipient_name,pod_reference,pod_notes,created_at"
+            : table === "logistics_tracking_events"
+              ? "id,company_id,site_id,shipment_id,event_type,status,location,notes,event_at,created_by"
+              : "*";
     let q = sb.from(table).select(selectedColumns).eq("company_id", ctx.company_id).limit(200);
     if (sch.site && ctx.site_id) q = q.eq("site_id", ctx.site_id);
     const known = new Set(["id", ...(sch.fields || []).map((f) => f.k)]);
     // Stock quantity is stored per site in stock_levels, not on the stock_items catalogue row.
     const derivedFields = table === "stock_items" ? new Set(["on_hand"]) : new Set();
     for (const [k, v] of Object.entries(input.where || {})) if (known.has(k) && !derivedFields.has(k)) q = q.eq(k, v);
-    let r = await q.order("created_at", { ascending: false });
+    let r = await q.order(table === "logistics_tracking_events" ? "event_at" : "created_at", { ascending: false });
     if (r.error) r = await q;
     if (r.error) return `Error: ${r.error.message}`;
     let rows = r.data || [];
@@ -390,6 +397,9 @@ Deno.serve(async (req) => {
       sensors: ["name", "kind", "unit", "alert_min", "alert_max"],
       readings: ["sensor_id", "sensor_name", "sensor_kind", "value", "unit", "read_at"],
       vehicles: ["name", "reg_no", "odometer_km", "next_service_km", "status", "make_model", "vin", "next_service_date", "license_expiry", "speed_limit", "last_lat", "last_lng", "last_speed", "last_seen"],
+      documents: ["kind", "number", "customer_id", "customer_name", "issue_date", "due_date", "status", "currency", "vat_rate", "lines", "notes", "subtotal", "vat_amount", "total", "converted_from", "reference", "sales_rep", "discount_pct", "discount_amount", "paid_amount", "contract_type", "start_date", "end_date", "billing_cycle", "monthly_fee", "response_hours", "included_pages", "overage_rate", "covered_devices"],
+      logistics_shipments: ["waybill_no", "tracking_no", "sender_name", "recipient_name", "recipient_phone", "origin_address", "destination_address", "parcel_description", "package_count", "weight_kg", "service_level", "status", "expected_delivery", "dispatched_at", "delivered_at", "pod_recipient_name", "pod_reference", "pod_notes"],
+      logistics_tracking_events: ["shipment_id", "event_type", "status", "location", "notes", "event_at"],
     };
     for (const t of ALLOWED) {
       if (!body.schema || !body.schema[t]) continue;
@@ -443,7 +453,10 @@ Deno.serve(async (req) => {
       configuration_overrides: industryProfileRow.configuration_overrides || {},
       config_version: industryProfileRow.config_version,
     } : null;
-    const ctx = { today: new Date().toISOString().slice(0, 10), user_name: String(prof.data.full_name || "").slice(0, 80), role: String(prof.data.role || "").slice(0, 20), site_id: activeSite?.id || null, site_name: String(activeSite?.name || "their site").slice(0, 80), company_id, user_id: user.id, industry_profile: industryProfile };
+    const activeDepartmentAllowlist = new Set(["dash","industry","industry_hub","industry_workspace","work_orders","assets","stock_items","sensors","readings","pm_schedules","purchase_orders","shutdowns","damage_reports","expenses","customers","suppliers","vehicles","ohs_inspections","ohs_hazards","ohs_incidents","ohs_ppe","ohs_training","ohs_regs","fire_equipment","fire_inspections","workshop_jobs","documents","logistics_shipments","logistics_tracking_events","inv","logistics_ops","fleet","service_contracts","ohs","chk","rep","bud","comms","shifts","soft","mon"]);
+    const requestedDepartment = typeof body.active_department === "string" ? body.active_department.slice(0, 64) : "";
+    const activeDepartment = activeDepartmentAllowlist.has(requestedDepartment) ? requestedDepartment : "dashboard";
+    const ctx = { today: new Date().toISOString().slice(0, 10), user_name: String(prof.data.full_name || "").slice(0, 80), role: String(prof.data.role || "").slice(0, 20), site_id: activeSite?.id || null, site_name: String(activeSite?.name || "their site").slice(0, 80), active_department: activeDepartment, company_id, user_id: user.id, industry_profile: industryProfile };
     const st = { sb, schema, ctx, memory: mem.data || [], proposals: [], remembered: [] };
 
     const convo = messages.map((m) => ({ role: m.role, content: m.content }));

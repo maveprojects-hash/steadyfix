@@ -63,6 +63,9 @@ jobs:
       - name: Run concurrent stock adjustment PostgreSQL regression
         run: bash tests/test_stock_adjustment_rpc.sh
 
+      - name: Run Logistics lifecycle and immutable audit PostgreSQL regression
+        run: bash tests/test_logistics_audit.sh
+
       - name: Install browser QA dependencies
         run: npm install --no-audit --no-fund
       - name: Install Chromium for document output tests

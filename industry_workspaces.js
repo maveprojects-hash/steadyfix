@@ -477,7 +477,7 @@ async function sfAddShipmentScan(id){
   const shipment=SF_LOGISTICS_SHIPMENTS.find(x=>x.id===id);if(!shipment)return;
   if(['delivered','returned'].includes(shipment.status))return alert('Tracking history is closed for this shipment.');
   const location=prompt('Depot, town or scan location:');if(location===null)return;
-  const cleanLocation=location.trim();if(!cleanLocation)return alert('A scan location is required.');
+  const cleanLocation=location.trim();if(!cleanLocation)return alert('A scan location is required.');if(cleanLocation.length>240)return alert('Scan location cannot exceed 240 characters.');
   const notesInput=prompt('Scan notes (optional):');if(notesInput===null)return;
   const notes=notesInput.trim()||null;if(notes&&notes.length>2000)return alert('Scan notes cannot exceed 2000 characters.');
   const {error}=await sb.from('logistics_tracking_events').insert({company_id:me.company_id,site_id:site,shipment_id:id,event_type:'scan',status:shipment.status,location:cleanLocation,notes,created_by:me.id});

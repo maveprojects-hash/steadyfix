@@ -293,6 +293,7 @@ declare
   v_site uuid;
   v_vehicle uuid;
   v_status text;
+  v_vehicle_status text;
   v_released_at timestamptz;
   v_notes text;
 begin
@@ -304,13 +305,27 @@ begin
   if p_notes is not null and length(p_notes)>2000 then
     raise exception 'Release notes cannot exceed 2000 characters';
   end if;
+  -- Lock order is vehicle first, then assignment, matching assign_fleet_vehicle and avoiding release/rebook deadlocks.
   select vehicle_id,site_id,status,notes into v_vehicle,v_site,v_status,v_notes
   from public.fleet_vehicle_assignments
-  where id=p_assignment_id and company_id=v_company
-  for update;
+  where id=p_assignment_id and company_id=v_company;
   if not found then raise exception 'Assignment not found in this company'; end if;
   if not public.auth_site_ok(v_site) then raise exception 'You do not have access to this assignment site'; end if;
   if v_status is distinct from 'active' then raise exception 'This vehicle assignment is already closed'; end if;
+  select status into v_vehicle_status
+  from public.vehicles
+  where id=v_vehicle and company_id=v_company and site_id=v_site
+  for update;
+  if not found or v_vehicle_status is distinct from 'in_use' then
+    raise exception 'Vehicle is not in use for this active assignment';
+  end if;
+  select status into v_status
+  from public.fleet_vehicle_assignments
+  where id=p_assignment_id and company_id=v_company
+  for update;
+  if not found or v_status is distinct from 'active' then
+    raise exception 'This vehicle assignment is already closed';
+  end if;
   update public.fleet_vehicle_assignments
   set status='released',
       notes=case when nullif(btrim(p_notes),'') is null then notes

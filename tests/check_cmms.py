@@ -238,6 +238,37 @@ for marker in [
     if marker.lower() not in comm_sql:
         raise SystemExit(f"Missing communication database safeguard: {marker}")
 
+# Quote and invoice email delivery must use the authenticated provider-backed function.
+email_function = root / "supabase" / "functions" / "send-document-email" / "index.ts"
+if not email_function.exists():
+    raise SystemExit("Missing authenticated document email Edge Function")
+email_code = email_function.read_text(encoding="utf-8")
+for marker in [
+    "supabase.auth.getUser()",
+    '.includes(profile.role)',
+    '.eq("company_id", profile.company_id)',
+    '.eq("site_id", requestedSiteId)',
+    '.rpc("auth_site_ok", { sid: document.site_id })',
+    '.from("documents")',
+    '.from("customers")',
+    "RESEND_API_KEY",
+    "DOCUMENT_EMAIL_FROM",
+    "api.resend.com/emails",
+    "attachments:",
+    "Idempotency-Key",
+]:
+    if marker not in email_code:
+        raise SystemExit(f"Missing document email security/delivery behavior: {marker}")
+for marker in [
+    "async function buildDocumentPdfBlob",
+    "sb.functions.invoke('send-document-email'",
+    "document_id:d.id",
+    "pdf_base64",
+    "site_id:d.site_id??null",
+]:
+    if marker not in html:
+        raise SystemExit(f"Missing quote/invoice email client integration: {marker}")
+
 # Layout regression guards: assistant access stays centred and company home remains responsive.
 for marker in [
     "left:50%;right:auto",

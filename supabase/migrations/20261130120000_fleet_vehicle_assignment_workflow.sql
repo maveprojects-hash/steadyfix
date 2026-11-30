@@ -163,6 +163,17 @@ set search_path = pg_catalog, public
 as $fleet_vehicle_status$
 declare v_has_active_assignment boolean;
 begin
+  if tg_op='UPDATE'
+    and (new.company_id is distinct from old.company_id or new.site_id is distinct from old.site_id)
+    and exists (
+      select 1 from public.fleet_vehicle_assignments a
+      where a.vehicle_id=old.id
+        and a.company_id=old.company_id
+        and a.site_id=old.site_id
+        and a.status='active'
+    ) then
+    raise exception 'Release the active vehicle assignment before moving this vehicle to another company or site';
+  end if;
   select exists (
     select 1 from public.fleet_vehicle_assignments a
     where a.vehicle_id=new.id
@@ -198,7 +209,7 @@ for each row execute function public.sync_fleet_vehicle_assignment_status();
 
 drop trigger if exists vehicles_assignment_status_guard on public.vehicles;
 create trigger vehicles_assignment_status_guard
-before insert or update of status on public.vehicles
+before insert or update of status,company_id,site_id on public.vehicles
 for each row execute function public.guard_fleet_vehicle_status();
 
 create or replace function public.assign_fleet_vehicle(

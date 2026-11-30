@@ -1257,6 +1257,7 @@ for marker in [
     "fleet_vehicle_assignments: [",
     "table === \"fleet_vehicle_assignments\"",
     "Fleet assignment records are read-only through Andy",
+    "fleet_vehicle_assignments"].includes(p.table)
     "assigned_user_name",
     'table === "fleet_vehicle_assignments" ? "assigned_at"',
 ]:

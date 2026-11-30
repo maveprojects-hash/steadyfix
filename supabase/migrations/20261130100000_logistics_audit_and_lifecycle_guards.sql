@@ -17,8 +17,8 @@ drop policy if exists logistics_tracking_events_update on public.logistics_track
 drop policy if exists logistics_tracking_events_delete on public.logistics_tracking_events;
 
 revoke all on table public.logistics_pod_signoffs from public, anon;
-revoke update, delete, truncate on table public.logistics_pod_signoffs from authenticated, service_role;
-grant select on table public.logistics_pod_signoffs to authenticated;
+revoke insert, update, delete, truncate on table public.logistics_pod_signoffs from authenticated, service_role;
+grant select on table public.logistics_pod_signoffs to authenticated, service_role;
 drop policy if exists logistics_pod_signoffs_update on public.logistics_pod_signoffs;
 drop policy if exists logistics_pod_signoffs_delete on public.logistics_pod_signoffs;
 
@@ -161,7 +161,6 @@ begin
     or new.weight_kg is distinct from old.weight_kg
     or new.service_level is distinct from old.service_level
     or new.expected_delivery is distinct from old.expected_delivery
-    or new.dispatched_at is distinct from old.dispatched_at
     or new.created_by is distinct from old.created_by
     or new.created_at is distinct from old.created_at then
     raise exception 'Only owners and managers may edit shipment booking details';

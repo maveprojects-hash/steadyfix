@@ -15,7 +15,7 @@ function makeHarness() {
   html = html.replace(/<script src="industry_workspaces\.js(?:\?[^\"]*)?"><\/script>/, '');
   html = html.replace(
     /aiInit\(\);\s*boot\(\);\s*intro\(\);/,
-    'window.__SF_TEST_API__={docHtml,ovl,shareHtml,setCompany(v){CS=v;CO=v.label||"STEADYFIX Browser QA";}};',
+    'window.__SF_TEST_API__={docHtml,ovl,shareHtml,buildDocumentPdfBlob,setCompany(v){CS=v;CO=v.label||"STEADYFIX Browser QA";}};',
   );
   if (!html.includes('window.__SF_TEST_API__')) {
     throw new Error('Could not create document-renderer browser harness from maintdesk_app.html');
@@ -143,18 +143,30 @@ test('quote and invoice previews remain readable at phone and desktop widths in 
   }
 
   await page.setViewportSize({ width: 1365, height: 900 });
-  const desktop = await previewMetrics(page, invoice, 'classic');
-  expect(desktop.text).toContain('INV-BROWSER-001');
-  expect(desktop.paperWidth).toBeGreaterThanOrEqual(780);
-  expect(desktop.paperScrollWidth).toBeLessThanOrEqual(desktop.paperWidth + 2);
-  await page.screenshot({
-    path: path.join(root, 'test-results', 'invoice-preview-desktop.png'),
-    fullPage: true,
-  });
+  for (const [kind, doc] of [['invoice', invoice], ['quote', quote]]) {
+    for (const layout of layouts) {
+      const desktop = await previewMetrics(page, doc, layout);
+      expect(desktop.text).toContain(doc.number);
+      expect(desktop.text).toContain(customer.name);
+      expect(desktop.text).toContain(company.label);
+      for (const line of doc.lines) expect(desktop.text).toContain(line.d);
+      expect(desktop.paperWidth).toBeGreaterThanOrEqual(780);
+      expect(desktop.paperScrollWidth).toBeLessThanOrEqual(desktop.paperWidth + 2);
+      expect(desktop.contentScrollWidth).toBeLessThanOrEqual(desktop.contentWidth + 2);
+      expect(desktop.overlayScrollWidth).toBeLessThanOrEqual(desktop.viewport + 2);
+      expect(desktop.itemRows).toHaveLength(doc.lines.length);
+      if (kind === 'invoice' && layout === 'classic') {
+        await page.screenshot({ path: path.join(root, 'test-results', 'invoice-preview-desktop.png'), fullPage: true });
+      }
+      if (kind === 'quote' && layout === 'modern') {
+        await page.screenshot({ path: path.join(root, 'test-results', 'quote-preview-desktop.png'), fullPage: true });
+      }
+    }
+  }
 });
 
-test('PDF download and native file-share handoff contain a rendered non-blank page', async ({ page }) => {
-  await loadHarness(page, { width: 1280, height: 900 });
+test('PDF download and mocked Web Share API handoff contain a rendered non-blank page', async ({ page }) => {
+  await loadHarness(page, { width: 390, height: 844 });
   await page.route('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js', route => route.fulfill({
     path: path.join(root, 'node_modules/html2pdf.js/dist/html2pdf.bundle.min.js'),
     contentType: 'application/javascript',
@@ -173,6 +185,92 @@ test('PDF download and native file-share handoff contain a rendered non-blank pa
   const invoiceHtml = await page.evaluate(({ docData, customerData, color }) =>
     window.__SF_TEST_API__.docHtml(docData, customerData, { layout: 'classic', color }),
   { docData: invoice, customerData: customer, color: company.doc_color });
+  const emailPdf = await page.evaluate(async html => {
+    const blob = await window.__SF_TEST_API__.buildDocumentPdfBlob(html);
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    return { size: blob.size, header: await blob.slice(0, 5).text(), base64: btoa(binary) };
+  }, invoiceHtml);
+  expect(emailPdf.header).toBe('%PDF-');
+  expect(emailPdf.size).toBeGreaterThan(1500);
+
+  // Reproduce the original 18 November renderer: it positioned the capture node
+  // 10,000px off-screen and passed the wrapper directly to html2pdf without
+  // waiting for layout/assets or checking rendered page pixels.
+  const legacyPdf = await page.evaluate(async html => {
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;background:#fff';
+    el.innerHTML = html;
+    document.body.appendChild(el);
+    try {
+      const blob = await window.html2pdf().set({
+        margin: 0,
+        image: { type: 'jpeg', quality: .96 },
+        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+      }).from(el).outputPdf('blob');
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      }
+      return { size: blob.size, base64: btoa(binary) };
+    } finally {
+      el.remove();
+    }
+  }, invoiceHtml);
+
+  const inspectPdf = async base64 => page.evaluate(async encoded => {
+    try {
+      const raw = atob(encoded);
+      const data = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) data[i] = raw.charCodeAt(i);
+      const pdf = await window.pdfjsLib.getDocument({ data }).promise;
+      const metrics = [];
+      for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+        const pdfPage = await pdf.getPage(pageNumber);
+        const viewport = pdfPage.getViewport({ scale: 1 });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        await pdfPage.render({ canvasContext: context, viewport }).promise;
+        const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        let nonWhite = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          if (pixels[i] < 245 || pixels[i + 1] < 245 || pixels[i + 2] < 245) nonWhite++;
+        }
+        metrics.push({
+          width: viewport.width,
+          height: viewport.height,
+          nonWhiteRatio: nonWhite / (canvas.width * canvas.height),
+        });
+      }
+      return { pages: pdf.numPages, metrics };
+    } catch (error) {
+      return { parseError: String(error) };
+    }
+  }, base64);
+
+  const legacyRendered = await inspectPdf(legacyPdf.base64);
+  console.log('LEGACY_PDF_RENDER_EVIDENCE', JSON.stringify({ size: legacyPdf.size, ...legacyRendered }));
+  expect(
+    legacyRendered.parseError || legacyRendered.metrics?.[0]?.nonWhiteRatio <= 0.01,
+    'The original off-screen renderer should reproduce its blank/unreadable PDF failure',
+  ).toBeTruthy();
+
+  const emailRendered = await inspectPdf(emailPdf.base64);
+  console.log('EMAIL_PDF_RENDER_EVIDENCE', JSON.stringify(emailRendered));
+  expect(emailRendered.parseError).toBeUndefined();
+  expect(emailRendered.pages).toBeGreaterThanOrEqual(1);
+  for (const pageMetric of emailRendered.metrics) {
+    expect(pageMetric.width).toBeGreaterThan(500);
+    expect(pageMetric.height).toBeGreaterThan(700);
+    expect(pageMetric.nonWhiteRatio).toBeGreaterThan(0.01);
+  }
 
   const [download] = await Promise.all([
     page.waitForEvent('download'),
@@ -192,42 +290,12 @@ test('PDF download and native file-share handoff contain a rendered non-blank pa
   expect(pdfBytes.subarray(0, 5).toString()).toBe('%PDF-');
   expect(pdfBytes.byteLength).toBeGreaterThan(1500);
 
-  const rendered = await page.evaluate(async base64 => {
-    const raw = atob(base64);
-    const data = new Uint8Array(raw.length);
-    for (let i = 0; i < raw.length; i++) data[i] = raw.charCodeAt(i);
-    const pdf = await window.pdfjsLib.getDocument({ data }).promise;
-    const pageMetrics = [];
-    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
-      const pdfPage = await pdf.getPage(pageNumber);
-      const viewport = pdfPage.getViewport({ scale: 1 });
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.ceil(viewport.width);
-      canvas.height = Math.ceil(viewport.height);
-      const context = canvas.getContext('2d', { willReadFrequently: true });
-      await pdfPage.render({ canvasContext: context, viewport }).promise;
-      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
-      let nonWhite = 0;
-      for (let i = 0; i < pixels.length; i += 4) {
-        if (pixels[i] < 245 || pixels[i + 1] < 245 || pixels[i + 2] < 245) nonWhite++;
-      }
-      pageMetrics.push({ width: viewport.width, height: viewport.height, nonWhiteRatio: nonWhite / (canvas.width * canvas.height) });
-      if (pageNumber === 1) {
-        const evidence = document.createElement('div');
-        evidence.id = 'pdf-output-evidence';
-        evidence.style.cssText = 'background:#fff;padding:12px;margin:12px auto;max-width:820px';
-        canvas.style.cssText = 'display:block;width:100%;height:auto;background:#fff';
-        evidence.appendChild(canvas);
-        document.body.appendChild(evidence);
-      }
-    }
-    return { pages: pdf.numPages, pageMetrics };
-  }, pdfBytes.toString('base64'));
-
+  const rendered = await inspectPdf(pdfBytes.toString('base64'));
+  console.log('PDF_DOWNLOAD_RENDER_EVIDENCE', JSON.stringify(rendered));
+  expect(rendered.parseError).toBeUndefined();
   expect(rendered.pages).toBeGreaterThanOrEqual(1);
-  console.log('PDF_RENDER_EVIDENCE', JSON.stringify(rendered));
-  expect(rendered.pageMetrics.length).toBe(rendered.pages);
-  for (const pageMetric of rendered.pageMetrics) {
+  expect(rendered.metrics.length).toBe(rendered.pages);
+  for (const pageMetric of rendered.metrics) {
     expect(pageMetric.width).toBeGreaterThan(500);
     expect(pageMetric.height).toBeGreaterThan(700);
     expect(pageMetric.nonWhiteRatio).toBeGreaterThan(0.01);

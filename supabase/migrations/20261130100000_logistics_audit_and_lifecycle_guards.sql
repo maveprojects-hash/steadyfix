@@ -45,6 +45,7 @@ with check (
 create or replace function public.validate_logistics_shipment()
 returns trigger
 language plpgsql
+security definer
 set search_path = pg_catalog, public, pg_temp
 as $$
 declare v_site_company uuid;

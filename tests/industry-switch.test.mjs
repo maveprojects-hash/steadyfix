@@ -14,7 +14,7 @@ assert.ok(switchStart >= 0 && switchEnd > switchStart, "industry switch handler 
 const helperSource = html.slice(helperStart, helperEnd);
 const switchSource = html.slice(switchStart, switchEnd);
 const chooseStart = workspaceCode.indexOf("async function chooseIndustryWorkspace(slug){");
-const chooseEnd = workspaceCode.indexOf("\\nasync function sfIndustryHub(){", chooseStart);
+const chooseEnd = workspaceCode.indexOf("\nasync function sfIndustryHub(){", chooseStart);
 assert.ok(chooseStart >= 0 && chooseEnd > chooseStart, "industry workspace picker must exist");
 const chooseSource = workspaceCode.slice(chooseStart, chooseEnd);
 
@@ -56,8 +56,8 @@ function harness({ profile, response = { data: { company_id: "company-1", primar
       }
     }
   };
-  vm.runInNewContext(`${helperSource}\n${switchSource}\nglobalThis.__build = buildIndustrySwitchSecondaries; globalThis.__save = savePrimaryIndustry;`, sandbox);
-  return { calls, button, save: sandbox.__save, build: sandbox.__build };
+  vm.runInNewContext(`${helperSource}\n${switchSource}\n${chooseSource}\nglobalThis.__build = buildIndustrySwitchSecondaries; globalThis.__save = savePrimaryIndustry; globalThis.__choose = chooseIndustryWorkspace;`, sandbox);
+  return { calls, button, save: sandbox.__save, build: sandbox.__build, choose: sandbox.__choose, sandbox };
 }
 
 test("industry switch retains previous primary and other secondary activities without duplicates", async () => {

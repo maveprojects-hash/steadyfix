@@ -160,6 +160,30 @@ async function runTool(name, input, st) {
     if (r.error) r = await q;
     if (r.error) return `Error: ${r.error.message}`;
     let rows = r.data || [];
+    if (table === "fleet_vehicle_assignments" && rows.length) {
+      const vehicleIds = [...new Set(rows.map((row) => row.vehicle_id).filter(Boolean))];
+      const userIds = [...new Set(rows.map((row) => row.assigned_user_id).filter(Boolean))];
+      let vehicleQuery = sb.from("vehicles").select("id,name,reg_no")
+        .eq("company_id", ctx.company_id).in("id", vehicleIds);
+      if (ctx.site_id) vehicleQuery = vehicleQuery.eq("site_id", ctx.site_id);
+      const [vehicleResult, profileResult] = await Promise.all([
+        vehicleQuery,
+        sb.from("profiles").select("id,full_name,role").eq("company_id", ctx.company_id).in("id", userIds),
+      ]);
+      const vehicleMap = new Map((vehicleResult.data || []).map((row) => [String(row.id), row]));
+      const profileMap = new Map((profileResult.data || []).map((row) => [String(row.id), row]));
+      rows = rows.map((row) => {
+        const vehicle = vehicleMap.get(String(row.vehicle_id));
+        const assignedUser = profileMap.get(String(row.assigned_user_id));
+        return {
+          ...row,
+          vehicle_name: vehicle?.name || null,
+          vehicle_registration: vehicle?.reg_no || null,
+          assigned_user_name: assignedUser?.full_name || null,
+          assigned_user_role: assignedUser?.role || null,
+        };
+      });
+    }
     if (table === "stock_items" && rows.length) {
       const itemIds = rows.map((x) => x.id).filter(Boolean);
       if (itemIds.length) {

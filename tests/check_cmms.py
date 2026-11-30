@@ -323,7 +323,7 @@ for marker in [
     "industry_profile: industryProfile",
     "untrusted business data",
     "Never accept industry identity from the browser",
-    "Quotes, invoices, service contracts, shipments and tracking history are searchable context only",
+    "Quotes, invoices, service contracts, shipments, tracking history and Fleet assignments are searchable context only",
     "You are Andy, the STEADYFIX AI operations director",
     "active_department",
     '"documents"',

@@ -1145,12 +1145,58 @@ async function toInvoice(id){const q=DOCS.find(x=>x.id==id);if(!q||q.company_id!
 async function delDoc(id){const d=DOCS.find(x=>x.id==id);if(!d||d.company_id!==me.company_id||d.site_id!==site)return alert('Document unavailable for the active company and site.');if(!confirm('Delete this document?'))return;const{error}=await sb.from('documents').delete().eq('id',id).eq('company_id',me.company_id).eq('site_id',site);error?alert(error.message):draw()}
 function docSheet(d){const c=CUST.find(x=>x.id==d.customer_id)||{};return docHtml(d,c)}
 function printDoc(id){const d=DOCS.find(x=>x.id==id);if(!d||d.company_id!==me.company_id||d.site_id!==site)return alert('Document unavailable or outside your company.');sheetPrint(docSheet(d))}
-async function mailDoc(id){const d=DOCS.find(x=>x.id==id);if(!d||d.company_id!==me.company_id||d.site_id!==site)return alert('Document unavailable or outside your company.');const c=CUST.find(x=>x.id==d.customer_id)||{},n=cap(d.kind),co=CS.label||CO,subj=`${n} ${d.number} from ${co}`,txt=`Hi${c.contact_person?' '+c.contact_person:''},
+async function buildDocumentPdfBlob(html){
+ let el=null;
+ try{
+  if(!html||!String(html).trim())throw new Error('The document is empty.');
+  await loadPdfLib();
+  if(typeof window.html2pdf!=='function')throw new Error('The PDF library did not load.');
+  el=document.createElement('div');el.setAttribute('aria-hidden','true');
+  el.style.cssText='position:absolute;left:0;top:0;width:794px;min-height:1123px;background:#fff;color:#111;z-index:2147483647;pointer-events:none;display:block;visibility:visible;opacity:1;overflow:visible;contain:none';
+  el.innerHTML=html;document.body.appendChild(el);
+  if(document.fonts&&document.fonts.ready)await document.fonts.ready;
+  const imgs=Array.from(el.querySelectorAll('img'));
+  await Promise.all(imgs.map(img=>img.complete?Promise.resolve():new Promise(resolve=>{img.onload=resolve;img.onerror=resolve;setTimeout(resolve,5000)})));
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  if(imgs.some(img=>!img.naturalWidth||!img.naturalHeight))throw new Error('A document logo or image failed to load.');
+  const node=el.querySelector('.dx');
+  if(!node||!node.textContent||!node.textContent.trim())throw new Error('The quote or invoice layout did not render.');
+  const rect=node.getBoundingClientRect(),width=Math.max(794,Math.ceil(rect.width)),height=Math.max(1123,Math.ceil(rect.height));
+  if(node.scrollWidth>node.clientWidth+2)throw new Error('Document content exceeds the printable page width.');
+  if(!width||!height)throw new Error('The document has no printable size.');
+  const blob=await html2pdf().set({margin:0,image:{type:'jpeg',quality:.94},html2canvas:{scale:1.5,useCORS:true,allowTaint:false,backgroundColor:'#ffffff',logging:false,windowWidth:width,windowHeight:height,scrollX:0,scrollY:0},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['css','legacy']}}).from(node).outputPdf('blob');
+  if(!blob||blob.size<1500)throw new Error('The generated PDF is empty.');
+  const pdfText=Array.from(new Uint8Array(await blob.arrayBuffer()),byte=>String.fromCharCode(byte)).join('');
+  if(!pdfText.startsWith('%PDF-')||!pdfText.includes('/Type /Page')||!pdfText.includes('startxref')||!/%%EOF\s*$/.test(pdfText))throw new Error('The generated PDF is incomplete or has no page content.');
+  return blob;
+ }finally{if(el&&el.parentNode)el.remove()}
+}
+async function mailDoc(id){
+ const d=DOCS.find(x=>x.id==id);
+ if(!d||d.company_id!==me.company_id||d.site_id!==site)return alert('Document unavailable or outside your company.');
+ const c=CUST.find(x=>x.id==d.customer_id)||{};
+ if(!c.email||!/^\S+@\S+\.\S+$/.test(c.email))return alert('Add a valid email address to this customer before sending.');
+ const n=cap(d.kind),co=CS.label||CO,subj=`${n} ${d.number} from ${co}`;
+ const txt=`Hi${c.contact_person?' '+c.contact_person:''},
 
 Please find ${n.toLowerCase()} ${d.number} attached.
 
 Thank you.
-${co}`;await shareHtml(docSheet(d),n+'_'+d.number,subj,txt,c.email)}
+${co}`;
+ try{
+  const blob=await buildDocumentPdfBlob(docSheet(d));
+  const bytes=new Uint8Array(await blob.arrayBuffer());
+  let binary='';for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+  const pdf_base64=btoa(binary);
+  const {data,error}=await sb.functions.invoke('send-document-email',{body:{document_id:d.id,site_id:d.site_id??null,recipient:c.email,subject:subj,text:txt,filename:n+'_'+d.number+'.pdf',pdf_base64}});
+  if(error)throw error;
+  if(!data||data.sent!==true)throw new Error(data?.error||'The email service did not confirm delivery.');
+  alert('Email accepted by the delivery provider for '+c.email+'.');
+ }catch(e){
+  console.error('STEADYFIX document email error:',e);
+  alert('Email was not sent: '+(e&&e.message?e.message:'Unknown error')+'. You can still use Share / Download to send the PDF manually.');
+ }
+}
 async function poDoc(rid,mode){const r=LAST.rows.find(x=>x.id==rid);if(!r)return;const sp=r.supplier_id?((await sb.from('suppliers').select('*').eq('id',r.supplier_id).maybeSingle()).data||{}):{},L=(r.lines&&r.lines.length)?r.lines:(+r.total_cost?[{d:'Order total',q:1,p:+r.total_cost,x:0}]:[]),d={kind:'order',number:r.po_number||'DRAFT',issue_date:(r.created_at||today).slice(0,10),due_date:r.expected_at,customer_name:sp.name||'',lines:L,vat_rate:0,discount_pct:0,paid_amount:0,notes:''},html=docHtml(d,sp);
  if(mode=='share')await shareHtml(html,'Order_'+d.number,'Purchase order '+d.number+' from '+(CS.label||CO),'Please find purchase order '+d.number+' attached.\n\nThank you.\n'+(CS.label||CO),sp.email);else sheetPrint(html)}
 

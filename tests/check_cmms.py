@@ -545,6 +545,10 @@ unresolved_routes = sorted(industry_routes - base_modules - custom_views)
 if unresolved_routes:
     raise SystemExit(f"Industry workspace shortcuts have no registered destination: {unresolved_routes}")
 
+# Hospitality guest-room shortcuts must also be reachable from the industry-filtered navigation.
+if "['hospitality_rooms','Guest rooms & facilities']" not in html:
+    raise SystemExit("Hospitality guest rooms are missing from the industry navigation tabs")
+
 
 # Logistics proof of delivery must include a receiver signature and consent.
 # The app and RPC both cap signature stroke and point counts.

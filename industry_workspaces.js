@@ -447,9 +447,16 @@ async function sfLogisticsWorkspace(){
     '<button class="b" onclick="sfCreateShipment()">Create waybill</button></details>'+cards;
 }
 async function sfCreateShipment(){
-  const waybill=$('sfWaybill').value.trim(),recipient=$('sfRecipient').value.trim(),origin=$('sfOrigin').value.trim(),destination=$('sfDestination').value.trim();
+  const waybill=$('sfWaybill').value.trim(),tracking=$('sfTracking').value.trim(),sender=$('sfSender').value.trim(),recipient=$('sfRecipient').value.trim(),phone=$('sfRecipientPhone').value.trim(),origin=$('sfOrigin').value.trim(),destination=$('sfDestination').value.trim(),parcel=$('sfParcel').value.trim();
   if(!waybill||!recipient||!origin||!destination)return alert('Waybill number, recipient, origin and destination are required.');
-  const row={company_id:me.company_id,site_id:site,waybill_no:waybill,tracking_no:$('sfTracking').value.trim()||waybill,sender_name:$('sfSender').value.trim()||null,recipient_name:recipient,recipient_phone:$('sfRecipientPhone').value.trim()||null,origin_address:origin,destination_address:destination,parcel_description:$('sfParcel').value.trim()||null,package_count:Math.max(1,parseInt($('sfPackageCount').value,10)||1),weight_kg:$('sfWeight').value===''?null:Number($('sfWeight').value),service_level:$('sfServiceLevel').value,expected_delivery:$('sfExpected').value||null,status:'booked',created_by:me.id};
+  if(waybill.length>120||tracking.length>120||recipient.length>160||sender.length>160||phone.length>60||origin.length>500||destination.length>500||parcel.length>1000)return alert('One or more shipment fields exceed the allowed length.');
+  const packageCount=$('sfPackageCount').value===''?1:Number.parseInt($('sfPackageCount').value,10);
+  if(!Number.isInteger(packageCount)||packageCount<1||packageCount>10000)return alert('Package count must be between 1 and 10000.');
+  const weight=$('sfWeight').value===''?null:Number($('sfWeight').value);
+  if(weight!==null&&(!Number.isFinite(weight)||weight<0||weight>1000000))return alert('Shipment weight must be between 0 and 1000000 kg.');
+  const serviceLevel=$('sfServiceLevel').value;
+  if(!['standard','express','overnight','same_day'].includes(serviceLevel))return alert('Choose a valid shipment service level.');
+  const row={company_id:me.company_id,site_id:site,waybill_no:waybill,tracking_no:tracking||waybill,sender_name:sender||null,recipient_name:recipient,recipient_phone:phone||null,origin_address:origin,destination_address:destination,parcel_description:parcel||null,package_count:packageCount,weight_kg:weight,service_level:serviceLevel,expected_delivery:$('sfExpected').value||null,status:'booked',created_by:me.id};
   const {error}=await sb.from('logistics_shipments').insert(row);if(error)return alert('Could not create waybill: '+error.message);draw();
 }
 function sfAllowedShipmentStatuses(status){

@@ -1192,6 +1192,7 @@ for marker in [
     "function sfAllowedShipmentStatuses(status)",
     "out_for_delivery:['delivered','at_depot','exception']",
     "A scan location is required.",
+    "Scan location cannot exceed 240 characters.",
     "Tracking history and signed POD records are retained for audit",
     "x.status==='out_for_delivery'?",
     "record_logistics_pod_signoff",

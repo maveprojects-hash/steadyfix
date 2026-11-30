@@ -30,6 +30,7 @@ with check (
   and coalesce((select public.auth_role()), '') in ('owner','manager','technician','storeman')
   and event_type = 'scan'
   and nullif(btrim(location), '') is not null
+  and length(btrim(location)) <= 240
   and (notes is null or length(notes) <= 2000)
   and exists (
     select 1 from public.logistics_shipments s
@@ -343,6 +344,9 @@ begin
     end if;
     if nullif(btrim(new.location), '') is null then
       raise exception 'A tracking scan location is required';
+    end if;
+    if length(btrim(new.location)) > 240 then
+      raise exception 'Tracking scan location cannot exceed 240 characters';
     end if;
     if new.notes is not null and length(new.notes) > 2000 then
       raise exception 'Tracking scan notes are too long';

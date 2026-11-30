@@ -323,7 +323,9 @@ for marker in [
     "industry_profile: industryProfile",
     "untrusted business data",
     "Never accept industry identity from the browser",
-    "Quotes, invoices, service contracts, shipments, tracking history and Fleet assignments are searchable context only",
+    "Quotes, invoices, service contracts, shipments and tracking history are searchable context only",
+    "Fleet assignments are searchable context only and may be changed only through the specialized, approval-gated Fleet assignment and release tools.",
+    "Staff profiles are searchable by name, role and active status only",
     "You are Andy, the STEADYFIX AI operations director",
     "active_department",
     '"documents"',
@@ -332,10 +334,18 @@ for marker in [
     "documents: [",
     "logistics_shipments: [",
     "logistics_tracking_events: [",
-    'READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events", "fleet_vehicle_assignments"]',
+    'READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events", "fleet_vehicle_assignments", "profiles"]',
 ]:
     if marker not in assistant_code:
         raise SystemExit(f"Missing server-side company industry context safeguard: {marker}")
+
+# Andy staff search must never widen beyond the approved profile columns.
+profile_search_guard = ''': table === "profiles"
+        ? "id,company_id,full_name,role,active"'''
+if profile_search_guard not in assistant_code:
+    raise SystemExit("Andy profile search must explicitly whitelist id, company_id, full_name, role and active")
+if any(column in profile_search_guard for column in ["phone", "is_admin", "created_at"]):
+    raise SystemExit("Andy profile search whitelist contains a restricted profile field")
 
 industry_priority_migration = next((root / "supabase" / "migrations").glob("*_industry_dashboard_priorities.sql"))
 priority_sql = industry_priority_migration.read_text(encoding="utf-8").lower()
@@ -893,7 +903,7 @@ print("iAssistant workshop job-card tool availability: PASS")
 assistant_ui = (root / "maintdesk_app.html").read_text(encoding="utf-8")
 if '"sensors"' not in allowed_block or '"readings"' not in allowed_block:
     raise SystemExit("iAssistant must be able to search sensor configuration and readings")
-if 'const READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events", "fleet_vehicle_assignments"]' not in assistant_endpoint:
+if 'const READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events", "fleet_vehicle_assignments", "profiles"]' not in assistant_endpoint:
     raise SystemExit("iAssistant must keep sensor configuration and readings read-only")
 for marker in [
     'sb.from("sensors").select("id,name,kind,unit")',
@@ -1007,7 +1017,7 @@ if "['sensors','readings'].includes(p.table)" not in assistant_ui:
     raise SystemExit("iAssistant UI must prevent sensor writes")
 if '"assets"' not in allowed_block or '"stock_items"' not in allowed_block:
     raise SystemExit("iAssistant must be able to search assets and stock records")
-if 'const READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events", "fleet_vehicle_assignments"]' not in assistant_endpoint:
+if 'const READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events", "fleet_vehicle_assignments", "profiles"]' not in assistant_endpoint:
     raise SystemExit("iAssistant stock records must remain read-only outside the audited adjustment workflow")
 if 'READ_ONLY_TABLES.includes(table)' not in assistant_endpoint:
     raise SystemExit("iAssistant server must reject direct stock create/update proposals")
@@ -1166,6 +1176,7 @@ print("Fleet and Workshops opt-in checklist packs: PASS")
 # Quotes and invoices: tenant/site scope, numeric validation and transactional conversion.
 for marker in [
     "sb.rpc('convert_quote_to_invoice'",
+    "cur='inv';IT='invoice'",
     "p_quote_id:id",
     "p_invoice_number:number",
     "Number.isFinite(+l.q)",
@@ -1285,14 +1296,15 @@ if not (root / "tests" / "test_fleet_assignments.sh").exists():
 print("Fleet assignment, duplicate-booking, vehicle status and site-scope safeguards: PASS")
 
 
-# Andy can inspect Fleet assignments but cannot bypass the guarded assignment/release RPCs.
+# Andy can inspect Fleet assignments and staff profiles, navigate visible departments, and execute Fleet actions only after approval.
+
 edge_path = root / "supabase" / "functions" / "smart-endpoint" / "index.ts"
 edge_code = edge_path.read_text(encoding="utf-8")
 for marker in [
     '"fleet_vehicle_assignments"',
     "fleet_vehicle_assignments: [",
     "table === \"fleet_vehicle_assignments\"",
-    "Fleet assignment records are read-only through Andy",
+    "Fleet assignment records can only be changed through the specialized approval-gated Fleet tools.",
 
     "assigned_user_name",
     'table === "fleet_vehicle_assignments" ? "assigned_at"',
@@ -1301,7 +1313,7 @@ for marker in [
         raise SystemExit(f"Missing Andy Fleet read-only safeguard: {marker}")
 if "T.fleet_vehicle_assignments=" not in html:
     raise SystemExit("Andy is missing the Fleet assignment search schema")
-if "fleet_vehicle_assignments'].includes(p.table)" not in html:
+if "fleet_vehicle_assignments','profiles'].includes(p.table)" not in html:
     raise SystemExit("Andy client can bypass the Fleet assignment RPC workflow")
 print("Andy Fleet assignment search and read-only safeguards: PASS")
 
@@ -1321,3 +1333,62 @@ for marker in [
 if not (root / "tests" / "industry-switch.test.mjs").exists():
     raise SystemExit("Missing industry switching behavioral regression test")
 print("Header industry switch preserves the previous primary and company-scoped secondary activities: PASS")
+
+ai_action_markers = [
+    "open_department",
+    "propose_fleet_assignment",
+    "propose_fleet_release",
+    "available_departments",
+    "ctx.available_departments",
+    "fleet_vehicle_assignments",
+    "profiles: [",
+    "Fleet assignment queued for approval",
+    "Fleet release queued for approval",
+    "propose_quote_conversion",
+    'ctx.available_departments.includes("inv")',
+    "propose_logistics_scan",
+    "open_pod_capture",
+    "Quote conversion queued for owner/manager approval",
+    "Shipment scan queued for approval",
+    "siteId: ctx.site_id",
+    "Use only a location explicitly supplied by the user",
+    "Proof-of-delivery page queued",
+]
+for marker in ai_action_markers:
+    if marker not in edge_code:
+        raise SystemExit(f"Missing Andy operational action safeguard: {marker}")
+
+for marker in [
+    'kind: "fleet_assignment", label: "Fleet assignment", siteId: ctx.site_id',
+    'kind: "fleet_release", label: "Fleet assignment", siteId: ctx.site_id',
+    'kind: "quote_conversion", label: "Quote to invoice", siteId: ctx.site_id',
+    'kind: "open_pod", label: "Proof of delivery", siteId: ctx.site_id',
+]:
+    if marker not in edge_code:
+        raise SystemExit("Andy approval proposal is missing its originating site binding: " + marker)
+for marker in [
+    "available_departments:availableDepartments",
+    "kind==='navigate'",
+    "kind==='fleet_assignment'",
+    "kind==='fleet_release'",
+    "kind==='quote_conversion'",
+    "kind==='logistics_scan'",
+    "kind==='open_pod'",
+    "sb.rpc('convert_quote_to_invoice'",
+    "from('logistics_tracking_events').insert",
+    "SF_POD_SHIPMENT_ID=p.shipmentId",
+    "if(!p.siteId||p.siteId!==site)",
+    "includes(p.kind)&&(!p.siteId||p.siteId!==site)",
+    "select('id,status')",
+    ".eq('site_id',p.siteId)",
+    "status:shipment.status",
+    "sb.rpc('assign_fleet_vehicle'",
+    "sb.rpc('release_fleet_vehicle_assignment'",
+    "T.profiles=",
+    "fleet_assignments",
+]:
+    if marker not in html:
+        raise SystemExit(f"Missing Andy client operational action: {marker}")
+print("Andy department navigation and approval-gated Fleet actions: PASS")
+
+

@@ -1168,6 +1168,8 @@ for marker in [
     "revoke all on table public.logistics_pod_signoffs from public, anon, authenticated, service_role",
     "drop policy if exists logistics_shipments_delete",
     "event_type = 'scan'",
+    "validate_logistics_shipment()",
+    "security definer",
     "guard_logistics_shipment_initial_status",
     "guard_logistics_shipment_identity",
     "guard_logistics_shipment_role_updates",

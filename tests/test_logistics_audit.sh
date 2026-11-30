@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
-: "\${DATABASE_URL:?DATABASE_URL must point to disposable PostgreSQL test database}"
+: "${DATABASE_URL:?DATABASE_URL must point to disposable PostgreSQL test database}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PSQL=(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -X)
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 # Minimal tenant/auth fixture. Roles and helper functions may already exist from earlier CI regressions.
-"\${PSQL[@]}" <<'SQL'
+"${PSQL[@]}" <<'SQL'
 do $$ begin
   if not exists (select 1 from pg_roles where rolname='anon') then create role anon nologin; end if;
   if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if;
@@ -167,7 +167,7 @@ for each row execute function public.logistics_record_status_event();
 SQL
 
 # Apply the production migration against the minimal PostgreSQL fixture.
-"\${PSQL[@]}" -f "$ROOT/supabase/migrations/20261130100000_logistics_audit_and_lifecycle_guards.sql"
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/20261130100000_logistics_audit_and_lifecycle_guards.sql"
 
 COMPANY='11111111-1111-4111-8111-111111111111'
 SITE='22222222-2222-4222-8222-222222222222'
@@ -179,7 +179,7 @@ SIGNATURE='[[{"x":0.1,"y":0.1},{"x":0.5,"y":0.5},{"x":0.9,"y":0.9}]]'
 auth_sql() {
   local app_role="$1"
   local sql="$2"
-  "\${PSQL[@]}" -c "set role authenticated; set test.user_id='$USER'; set test.company_id='$COMPANY'; set test.role='$app_role'; set test.site_id='$SITE'; $sql"
+  "${PSQL[@]}" -c "set role authenticated; set test.user_id='$USER'; set test.company_id='$COMPANY'; set test.role='$app_role'; set test.site_id='$SITE'; $sql"
 }
 
 create_shipment() {
@@ -199,7 +199,7 @@ if auth_sql technician "insert into public.logistics_tracking_events(company_id,
   echo "Expected blank scan location to fail"; exit 1
 fi
 auth_sql technician "insert into public.logistics_tracking_events(company_id,site_id,shipment_id,event_type,status,location,event_at,created_by) values ('$COMPANY','$SITE','$S1','scan','booked','Depot A','2000-01-01','$USER');"
-scan_time="$("\${PSQL[@]}" -Atc "select max(event_at) from public.logistics_tracking_events where shipment_id='$S1' and event_type='scan'")"
+scan_time="$("${PSQL[@]}" -Atc "select max(event_at) from public.logistics_tracking_events where shipment_id='$S1' and event_type='scan'")"
 [[ "$scan_time" > "2020-01-01" ]] || { echo "Scan timestamp was not set by the database"; exit 1; }
 if auth_sql technician "insert into public.logistics_tracking_events(company_id,site_id,shipment_id,event_type,status,location,created_by) values ('$COMPANY','$SITE','$S1','pod','booked','Depot A','$USER');" >"$TMP/fake-event" 2>&1; then
   echo "Expected direct lifecycle event insertion to fail"; exit 1
@@ -212,7 +212,7 @@ fi
 if auth_sql manager "delete from public.logistics_tracking_events where shipment_id='$S1';" >"$TMP/event-delete" 2>&1; then
   echo "Expected tracking-event DELETE to fail"; exit 1
 fi
-if "\${PSQL[@]}" -c "update public.logistics_tracking_events set notes='tampered' where shipment_id='$S1';" >"$TMP/event-owner-update" 2>&1; then
+if "${PSQL[@]}" -c "update public.logistics_tracking_events set notes='tampered' where shipment_id='$S1';" >"$TMP/event-owner-update" 2>&1; then
   echo "Expected immutable tracking trigger to reject owner UPDATE"; exit 1
 fi
 
@@ -221,7 +221,7 @@ if auth_sql technician "update public.logistics_shipments set recipient_name='Ch
   echo "Expected technician booking-detail edit to fail"; exit 1
 fi
 auth_sql technician "update public.logistics_shipments set status='collected' where id='$S1';"
-dispatch_time="$("\${PSQL[@]}" -Atc "select dispatched_at from public.logistics_shipments where id='$S1'")"
+dispatch_time="$("${PSQL[@]}" -Atc "select dispatched_at from public.logistics_shipments where id='$S1'")"
 [[ -n "$dispatch_time" && "$dispatch_time" != "NULL" ]] || { echo "Collection did not create a dispatch timestamp"; exit 1; }
 if auth_sql manager "update public.logistics_shipments set dispatched_at='2000-01-01' where id='$S1';" >"$TMP/dispatch-edit" 2>&1; then
   echo "Expected client dispatch timestamp edit to fail"; exit 1
@@ -243,9 +243,9 @@ if auth_sql technician "select public.record_logistics_pod_signoff('$S1','Receiv
   echo "Expected null signature coordinates to fail"; exit 1
 fi
 auth_sql technician "select public.record_logistics_pod_signoff('$S1','Receiver','$SIGNATURE'::jsonb,null,null,true);"
-status="$("\${PSQL[@]}" -Atc "select status from public.logistics_shipments where id='$S1'")"
-pod_count="$("\${PSQL[@]}" -Atc "select count(*) from public.logistics_pod_signoffs where shipment_id='$S1'")"
-pod_event_count="$("\${PSQL[@]}" -Atc "select count(*) from public.logistics_tracking_events where shipment_id='$S1' and event_type='pod'")"
+status="$("${PSQL[@]}" -Atc "select status from public.logistics_shipments where id='$S1'")"
+pod_count="$("${PSQL[@]}" -Atc "select count(*) from public.logistics_pod_signoffs where shipment_id='$S1'")"
+pod_event_count="$("${PSQL[@]}" -Atc "select count(*) from public.logistics_tracking_events where shipment_id='$S1' and event_type='pod'")"
 [[ "$status" == "delivered" && "$pod_count" == "1" && "$pod_event_count" == "1" ]] || { echo "Signed POD did not atomically deliver and append audit event"; exit 1; }
 if auth_sql manager "update public.logistics_shipments set status='in_transit' where id='$S1';" >"$TMP/terminal-status" 2>&1; then
   echo "Expected delivered status to be terminal"; exit 1
@@ -256,7 +256,7 @@ fi
 if auth_sql manager "delete from public.logistics_shipments where id='$S1';" >"$TMP/shipment-delete" 2>&1; then
   echo "Expected shipment DELETE to fail"; exit 1
 fi
-if "\${PSQL[@]}" -c "delete from public.logistics_shipments where id='$S1';" >"$TMP/shipment-owner-delete" 2>&1; then
+if "${PSQL[@]}" -c "delete from public.logistics_shipments where id='$S1';" >"$TMP/shipment-owner-delete" 2>&1; then
   echo "Expected shipment audit-history delete guard to fail"; exit 1
 fi
 
@@ -264,7 +264,7 @@ fi
 auth_sql manager "update public.logistics_shipments set status='collected' where id='$S2';"
 auth_sql manager "update public.logistics_shipments set status='in_transit' where id='$S2';"
 auth_sql manager "update public.logistics_shipments set status='out_for_delivery' where id='$S2';"
-"\${PSQL[@]}" <<'SQL'
+"${PSQL[@]}" <<'SQL'
 create or replace function public.test_pause_pod_signoff()
 returns trigger language plpgsql as $$ begin perform pg_sleep(0.5); return new; end $$;
 create trigger aaa_test_pause_pod_signoff before insert on public.logistics_pod_signoffs
@@ -282,8 +282,8 @@ wait "$pid_a"
 wait "$pid_b"
 successes="$(grep -h -c '^success$' "$TMP"/pod-*-result | awk '{s+=$1} END {print s+0}')"
 failures="$(grep -h -c '^failed$' "$TMP"/pod-*-result | awk '{s+=$1} END {print s+0}')"
-pod_count="$("\${PSQL[@]}" -Atc "select count(*) from public.logistics_pod_signoffs where shipment_id='$S2'")"
-status="$("\${PSQL[@]}" -Atc "select status from public.logistics_shipments where id='$S2'")"
+pod_count="$("${PSQL[@]}" -Atc "select count(*) from public.logistics_pod_signoffs where shipment_id='$S2'")"
+status="$("${PSQL[@]}" -Atc "select status from public.logistics_shipments where id='$S2'")"
 [[ "$successes" == "1" && "$failures" == "1" && "$pod_count" == "1" && "$status" == "delivered" ]] || {
   echo "Concurrent POD submissions were not serialized: successes=$successes failures=$failures rows=$pod_count status=$status"; exit 1;
 }

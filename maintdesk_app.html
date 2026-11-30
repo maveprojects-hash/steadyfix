@@ -944,7 +944,7 @@ async function aiApply(p){
   const{error}=await sb.from('company_industry_profiles').update({configuration_overrides:next}).eq('company_id',me.company_id);
   if(error)throw new Error(error.message);await loadIndustryProfile();renderIndustrySelector();buildNav();if(cur==='dash')await draw();return;
  }
- if(['documents','logistics_shipments','logistics_tracking_events'].includes(p.table))throw new Error('Quotes, invoices, service contracts and shipment records must be changed in their approved department workflows.');
+ if(['documents','logistics_shipments','logistics_tracking_events','fleet_vehicle_assignments'].includes(p.table))throw new Error('Quotes, invoices, service contracts, shipment records and Fleet assignments must be changed in their approved department workflows.');
  if(p.table==='stock_items'&&(p.kind==='create'||p.kind==='update'))throw new Error('Stock quantities and values must be changed through the audited Stock adjustment workflow.');
  if(['sensors','readings'].includes(p.table)&&(p.kind==='create'||p.kind==='update'))throw new Error('Sensor configuration and measurements are read-only in the assistant.');
  const sc=aiSchema()[p.table];if(!sc)throw new Error('That area is not supported.');const ok=new Set(sc.fields.map(f=>f.k)),m=MOD[p.table];

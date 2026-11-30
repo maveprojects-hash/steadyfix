@@ -90,6 +90,14 @@ test("secondary list never exceeds the database limit of eight", () => {
   assert.equal(harness().build("hospitality-tourism", "workshops", existing).length, 8);
 });
 
+test("full secondary list makes room for the previous primary without exceeding eight", () => {
+  const existing = ["a", "b", "c", "d", "e", "f", "g", "h"];
+  const next = Array.from(harness().build("hospitality-tourism", "workshops", existing));
+  assert.equal(next.length, 8);
+  assert.equal(next.includes("hospitality-tourism"), true);
+  assert.deepEqual(next, ["a", "b", "c", "d", "e", "f", "g", "hospitality-tourism"]);
+});
+
 test("database errors report failure, reload the saved profile and re-enable the selector", async () => {
   const h = harness({ response: { data: null, error: { message: "permission denied" } } });
   await h.save("logistics-transport");

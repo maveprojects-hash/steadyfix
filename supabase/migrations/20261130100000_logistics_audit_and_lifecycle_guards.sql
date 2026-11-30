@@ -335,7 +335,7 @@ create or replace function public.guard_logistics_tracking_event_insert()
 returns trigger
 language plpgsql
 set search_path = pg_catalog, public
-as $
+as $logistics_event_guard$
 declare v_shipment_status text;
 begin
   if new.event_type = 'scan' then
@@ -369,7 +369,7 @@ begin
   end if;
   return new;
 end;
-$$;
+$logistics_event_guard$;
 revoke all on function public.guard_logistics_tracking_event_insert() from public, anon, authenticated;
 drop trigger if exists logistics_tracking_events_insert_guard on public.logistics_tracking_events;
 create trigger logistics_tracking_events_insert_guard

@@ -58,6 +58,8 @@ jobs:
           node-version: "22"
       - name: Check CMMS JavaScript and notification safeguards
         run: python3 tests/check_cmms.py
+      - name: Run industry switch behavioral regression
+        run: node --test tests/industry-switch.test.mjs
       - name: Run transactional quote conversion PostgreSQL regression
         run: bash tests/test_quote_conversion_rpc.sh
       - name: Run concurrent stock adjustment PostgreSQL regression

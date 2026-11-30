@@ -332,18 +332,30 @@ function renderIndustrySelector(){
  el.title=isMgr()?'Change this company primary industry profile':'Your company industry profile';
  el.onchange=()=>savePrimaryIndustry(el.value);
 }
+function buildIndustrySwitchSecondaries(current,selected,existing){
+ const secondary=[...new Set((Array.isArray(existing)?existing:[]).filter(x=>typeof x==='string'&&x&&x!==selected))].slice(0,8);
+ if(current&&current!==selected&&!secondary.includes(current)){
+  if(secondary.length>=8)secondary.pop();
+  secondary.push(current);
+ }
+ return secondary;
+}
+
 async function savePrimaryIndustry(slug){
  if(!isMgr()||!INDUSTRIES.some(x=>x.slug===slug))return;
  const btn=$('industryQuickAccessBtn');if(btn)btn.disabled=true;
  try{
-  const secondary=(INDUSTRY_PROFILE?.secondary_industry_slugs||[]).filter(x=>x!==slug);
+  const current=INDUSTRY_PROFILE?.primary_industry_slug;
+  const secondary=buildIndustrySwitchSecondaries(current,slug,INDUSTRY_PROFILE?.secondary_industry_slugs);
   const{data,error}=await sb.from('company_industry_profiles').update({primary_industry_slug:slug,secondary_industry_slugs:secondary}).eq('company_id',me.company_id).select('company_id,primary_industry_slug').maybeSingle();
   if(error)throw error;
   if(!data||data.primary_industry_slug!==slug)throw new Error('No company profile row was updated. Check manager access and company profile setup.');
   await loadIndustryProfile();renderIndustrySelector();buildNav();draw();
+  return true;
  }catch(error){
   alert('Industry switch failed: '+(error?.message||'Unknown error'));
-  await loadIndustryProfile().catch(()=>{});renderIndustrySelector();
+  await loadIndustryProfile().catch(()=>{});renderIndustrySelector();buildNav();
+  return false;
  }finally{if(btn)btn.disabled=false}
 }
 async function saveIndustryProfile(){

@@ -160,7 +160,7 @@ test("all ten industry palettes apply their own accent, surface and navigation c
       querySelector: () => meta
     }
   };
-  vm.runInNewContext(`${themeSource}\\n${applySource}\\nglobalThis.__themes = SF_INDUSTRY_THEMES; globalThis.__apply = applyIndustryTheme;`, sandbox);
+  vm.runInNewContext(`${themeSource}\n${applySource}\nglobalThis.__themes = SF_INDUSTRY_THEMES; globalThis.__apply = applyIndustryTheme;`, sandbox);
   assert.equal(Object.keys(sandbox.__themes).length, 10);
   for (const [slug, [accent, highlight]] of Object.entries(expected)) {
     sandbox.INDUSTRY_PROFILE = { primary_industry_slug: slug };

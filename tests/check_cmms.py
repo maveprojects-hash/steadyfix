@@ -1240,7 +1240,7 @@ for marker in [
     "Only active company users with access to this site can be assigned",
     "release the assignment before changing it",
 ]:
-    if marker not in app_code:
+    if marker not in html:
         raise SystemExit(f"Missing Fleet assignment UI feature: {marker}")
 if "industry_workspaces.js?v=20261130-fleet-assignments-logistics-audit" not in html:
     raise SystemExit("Fleet and Logistics workspace asset cache key was not updated")
@@ -1263,8 +1263,8 @@ for marker in [
 ]:
     if marker not in edge_code:
         raise SystemExit(f"Missing Andy Fleet read-only safeguard: {marker}")
-if "T.fleet_vehicle_assignments=" not in app_code:
+if "T.fleet_vehicle_assignments=" not in html:
     raise SystemExit("Andy is missing the Fleet assignment search schema")
-if "fleet_vehicle_assignments'].includes(p.table)" not in app_code:
+if "fleet_vehicle_assignments'].includes(p.table)" not in html:
     raise SystemExit("Andy client can bypass the Fleet assignment RPC workflow")
 print("Andy Fleet assignment search and read-only safeguards: PASS")

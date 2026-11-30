@@ -1247,3 +1247,20 @@ if "industry_workspaces.js?v=20261130-fleet-assignments-logistics-audit" not in 
 if not (root / "tests" / "test_fleet_assignments.sh").exists():
     raise SystemExit("Missing Fleet assignment PostgreSQL regression runner")
 print("Fleet assignment, duplicate-booking, vehicle status and site-scope safeguards: PASS")
+
+
+# Andy can inspect Fleet assignments but cannot bypass the guarded assignment/release RPCs.
+edge_path = root / "supabase" / "functions" / "smart-endpoint" / "index.ts"
+edge_code = edge_path.read_text(encoding="utf-8")
+for marker in [
+    '"fleet_vehicle_assignments"',
+    "fleet_vehicle_assignments: [",
+    "table === \"fleet_vehicle_assignments\"",
+    "Fleet assignment records are read-only through Andy",
+    "assigned_user_name",
+]:
+    if marker not in edge_code:
+        raise SystemExit(f"Missing Andy Fleet read-only safeguard: {marker}")
+if "T.fleet_vehicle_assignments=" not in app_code:
+    raise SystemExit("Andy is missing the Fleet assignment search schema")
+print("Andy Fleet assignment search and read-only safeguards: PASS")

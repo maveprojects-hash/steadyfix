@@ -518,7 +518,7 @@ async function fleetReleaseAssignment(id){
  if(error){alert('Release failed: '+error.message);return}
  alert('Assignment released.');draw();
 }
-async function fleet(){if(FT=='ov')return fleetOverview();if(FT=='track')return fleetTrack();if(FT=='assign')return fleetAssignments();const h=await mod(FT);return h.replace(/<h2>[^<]*<\\/h2>/,'<h2>Fleet and workshop</h2>'+ftabs())}
+async function fleet(){if(FT=='ov')return fleetOverview();if(FT=='track')return fleetTrack();if(FT=='assign')return fleetAssignments();const h=await mod(FT);return h.replace(/<h2>[^<]*<\/h2>/,'<h2>Fleet and workshop</h2>'+ftabs())}
 const hav=(a,b)=>{const t=x=>x*Math.PI/180,dl=t(b.lat-a.lat),dg=t(b.lng-a.lng),q=Math.sin(dl/2)**2+Math.cos(t(a.lat))*Math.cos(t(b.lat))*Math.sin(dg/2)**2;return 12742*Math.asin(Math.sqrt(q))};
 const tAgo=iso=>{if(!iso)return 'never';const m=Math.round((Date.now()-new Date(iso))/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' days ago'};
 async function fleetData(){const since=new Date(Date.now()-7*864e5).toISOString(),[v,j,p]=await Promise.all([sb.from('vehicles').select('id,company_id,site_id,name,reg_no,odometer_km,next_service_km,status,make_model,vin,next_service_date,license_expiry,speed_limit,last_lat,last_lng,last_speed,last_seen,created_at').eq('site_id',site).order('created_at',{ascending:false}).order('name'),sb.from('workshop_jobs').select('status').eq('site_id',site),sb.from('vehicle_positions').select('vehicle_id,recorded_at,lat,lng,speed_kmh').gte('recorded_at',since).order('recorded_at',{ascending:true}).limit(5000)]),

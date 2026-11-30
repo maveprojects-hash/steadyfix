@@ -167,7 +167,7 @@ if not industry_js.exists():
     raise SystemExit("Missing industry workspace module")
 subprocess.run(["node", "--check", str(industry_js)], check=True)
 industry_code = industry_js.read_text(encoding="utf-8")
-if '<script src="industry_workspaces.js?v=20261130-fleet-assignments-logistics-audit">' not in html:
+if '<script src="industry_workspaces.js?v=20261130-industry-theme-cache-bust-1">' not in html:
     raise SystemExit("Industry workspace asset must be cache-busted after workspace updates")
 for marker in [
     "SF_INDUSTRY_THEMES",
@@ -1272,7 +1272,7 @@ for marker in [
 ]:
     if marker not in html:
         raise SystemExit(f"Missing Fleet assignment UI feature: {marker}")
-if "industry_workspaces.js?v=20261130-fleet-assignments-logistics-audit" not in html:
+if "industry_workspaces.js?v=20261130-industry-theme-cache-bust-1" not in html:
     raise SystemExit("Fleet and Logistics workspace asset cache key was not updated")
 if not (root / "tests" / "test_fleet_assignments.sh").exists():
     raise SystemExit("Missing Fleet assignment PostgreSQL regression runner")

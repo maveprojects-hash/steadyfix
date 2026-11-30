@@ -1258,6 +1258,7 @@ for marker in [
     "table === \"fleet_vehicle_assignments\"",
     "Fleet assignment records are read-only through Andy",
     "assigned_user_name",
+    'table === "fleet_vehicle_assignments" ? "assigned_at"',
 ]:
     if marker not in edge_code:
         raise SystemExit(f"Missing Andy Fleet read-only safeguard: {marker}")

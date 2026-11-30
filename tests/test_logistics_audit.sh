@@ -199,11 +199,17 @@ create_shipment "$S2"
 if auth_sql technician "insert into public.logistics_tracking_events(company_id,site_id,shipment_id,event_type,status,location,created_by) values ('$COMPANY','$SITE','$S1','scan','booked','','$USER');" >"$TMP/blank-scan" 2>&1; then
   echo "Expected blank scan location to fail"; exit 1
 fi
+if auth_sql technician "insert into public.logistics_tracking_events(company_id,site_id,shipment_id,event_type,status,location,created_by) values ('$COMPANY','$SITE','$S1','scan','in_transit','Depot A','$USER');" >"$TMP/stale-scan" 2>&1; then
+  echo "Expected scan with stale shipment status to fail"; exit 1
+fi
 auth_sql technician "insert into public.logistics_tracking_events(company_id,site_id,shipment_id,event_type,status,location,event_at,created_by) values ('$COMPANY','$SITE','$S1','scan','booked','Depot A','2000-01-01','$USER');"
 scan_time="$("${PSQL[@]}" -Atc "select max(event_at) from public.logistics_tracking_events where shipment_id='$S1' and event_type='scan'")"
 [[ "$scan_time" > "2020-01-01" ]] || { echo "Scan timestamp was not set by the database"; exit 1; }
 if auth_sql technician "insert into public.logistics_tracking_events(company_id,site_id,shipment_id,event_type,status,location,created_by) values ('$COMPANY','$SITE','$S1','pod','booked','Depot A','$USER');" >"$TMP/fake-event" 2>&1; then
   echo "Expected direct lifecycle event insertion to fail"; exit 1
+fi
+if "${PSQL[@]}" -c "set role service_role; insert into public.logistics_tracking_events(company_id,site_id,shipment_id,event_type,status,location) values ('$COMPANY','$SITE','$S1','status_change','booked','Depot A');" >"$TMP/service-event-insert" 2>&1; then
+  echo "Expected service_role lifecycle-event insertion to fail"; exit 1
 fi
 
 if auth_sql technician "insert into public.logistics_pod_signoffs(company_id,site_id,shipment_id,receiver_name,signature_points,receiver_consent,signed_by) values ('$COMPANY','$SITE','$S1','Receiver','$SIGNATURE'::jsonb,true,'$USER');" >"$TMP/direct-pod-insert" 2>&1; then
@@ -260,6 +266,9 @@ pod_event_count="$("${PSQL[@]}" -Atc "select count(*) from public.logistics_trac
 [[ "$status" == "delivered" && "$pod_count" == "1" && "$pod_event_count" == "1" ]] || { echo "Signed POD did not atomically deliver and append audit event"; exit 1; }
 if auth_sql manager "update public.logistics_shipments set status='in_transit' where id='$S1';" >"$TMP/terminal-status" 2>&1; then
   echo "Expected delivered status to be terminal"; exit 1
+fi
+if auth_sql technician "insert into public.logistics_tracking_events(company_id,site_id,shipment_id,event_type,status,location,created_by) values ('$COMPANY','$SITE','$S1','scan','delivered','Depot C','$USER');" >"$TMP/terminal-scan" 2>&1; then
+  echo "Expected scan after delivery to fail"; exit 1
 fi
 if auth_sql manager "update public.logistics_pod_signoffs set notes='tampered' where shipment_id='$S1';" >"$TMP/pod-update" 2>&1; then
   echo "Expected POD signoff UPDATE to fail"; exit 1

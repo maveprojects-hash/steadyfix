@@ -332,7 +332,7 @@ for marker in [
     "documents: [",
     "logistics_shipments: [",
     "logistics_tracking_events: [",
-    'READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events"]',
+    'READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events", "fleet_vehicle_assignments"]',
 ]:
     if marker not in assistant_code:
         raise SystemExit(f"Missing server-side company industry context safeguard: {marker}")
@@ -858,7 +858,7 @@ print("iAssistant workshop job-card tool availability: PASS")
 assistant_ui = (root / "maintdesk_app.html").read_text(encoding="utf-8")
 if '"sensors"' not in allowed_block or '"readings"' not in allowed_block:
     raise SystemExit("iAssistant must be able to search sensor configuration and readings")
-if 'const READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events"]' not in assistant_endpoint:
+if 'const READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events", "fleet_vehicle_assignments"]' not in assistant_endpoint:
     raise SystemExit("iAssistant must keep sensor configuration and readings read-only")
 for marker in [
     'sb.from("sensors").select("id,name,kind,unit")',
@@ -972,7 +972,7 @@ if "['sensors','readings'].includes(p.table)" not in assistant_ui:
     raise SystemExit("iAssistant UI must prevent sensor writes")
 if '"assets"' not in allowed_block or '"stock_items"' not in allowed_block:
     raise SystemExit("iAssistant must be able to search assets and stock records")
-if 'const READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events"]' not in assistant_endpoint:
+if 'const READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events", "fleet_vehicle_assignments"]' not in assistant_endpoint:
     raise SystemExit("iAssistant stock records must remain read-only outside the audited adjustment workflow")
 if 'READ_ONLY_TABLES.includes(table)' not in assistant_endpoint:
     raise SystemExit("iAssistant server must reject direct stock create/update proposals")

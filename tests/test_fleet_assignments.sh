@@ -185,11 +185,23 @@ fi
 if auth_sql manager "delete from public.fleet_vehicle_assignments where id='$A1';" >"$TMP/direct-delete" 2>&1; then
   echo "Expected direct assignment DELETE to fail"; exit 1
 fi
+if auth_sql manager "insert into public.fleet_vehicle_assignments(company_id,site_id,vehicle_id,assigned_user_id,assigned_by,status) values ('$COMPANY','$SITE','$V2','$DRIVER2','$MANAGER','active');" >"$TMP/direct-insert" 2>&1; then
+  echo "Expected direct assignment INSERT to fail"; exit 1
+fi
 if auth_sql manager "update public.fleet_vehicle_assignments set notes='tampered' where id='$A1';" >"$TMP/direct-update" 2>&1; then
   echo "Expected direct assignment UPDATE to fail"; exit 1
 fi
 if "${PSQL[@]}" -c "set role service_role; delete from public.fleet_vehicle_assignments where id='$A1';" >"$TMP/service-delete" 2>&1; then
   echo "Expected service_role assignment DELETE to fail"; exit 1
+fi
+if "${PSQL[@]}" -c "set role service_role; update public.fleet_vehicle_assignments set notes='tampered' where id='$A1';" >"$TMP/service-update" 2>&1; then
+  echo "Expected service_role assignment UPDATE to fail"; exit 1
+fi
+if "${PSQL[@]}" -c "delete from public.fleet_vehicle_assignments where id='$A1';" >"$TMP/owner-delete" 2>&1; then
+  echo "Expected immutable assignment trigger to reject owner DELETE"; exit 1
+fi
+if "${PSQL[@]}" -c "update public.fleet_vehicle_assignments set notes='tampered' where id='$A1';" >"$TMP/owner-update" 2>&1; then
+  echo "Expected immutable assignment trigger to reject owner UPDATE"; exit 1
 fi
 
 # Releasing an assignment closes its history and returns the vehicle to Available.

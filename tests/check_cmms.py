@@ -1307,8 +1307,9 @@ print("Andy Fleet assignment search and read-only safeguards: PASS")
 switch_start = html.find("async function savePrimaryIndustry(slug){")
 switch_end = html.find("\nasync function saveIndustryProfile(){", switch_start)
 switch_block = html[switch_start:switch_end] if switch_start >= 0 and switch_end >= 0 else ""
+if "function buildIndustrySwitchSecondaries(current,selected,existing){" not in html:
+    raise SystemExit("Missing bounded industry secondary-list helper")
 for marker in [
-    "function buildIndustrySwitchSecondaries(current,selected,existing){",
     "const secondary=buildIndustrySwitchSecondaries(current,slug,INDUSTRY_PROFILE?.secondary_industry_slugs);",
     "secondary_industry_slugs:secondary",
     ".eq('company_id',me.company_id)",

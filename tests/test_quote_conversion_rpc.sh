@@ -47,6 +47,17 @@ create table public.documents (
   discount_amount numeric,
   paid_amount numeric default 0
 );
+alter table public.documents enable row level security;
+create policy documents_company_site_read on public.documents
+  for select to authenticated
+  using (company_id = public.auth_company() and public.auth_site_ok(site_id));
+create policy documents_company_site_insert on public.documents
+  for insert to authenticated
+  with check (company_id = public.auth_company() and public.auth_site_ok(site_id));
+create policy documents_company_site_update on public.documents
+  for update to authenticated
+  using (company_id = public.auth_company() and public.auth_site_ok(site_id))
+  with check (company_id = public.auth_company() and public.auth_site_ok(site_id));
 grant select, insert, update on public.documents to authenticated;
 grant execute on function auth.uid() to authenticated;
 grant execute on function public.auth_company() to authenticated;
@@ -71,13 +82,13 @@ Q4='dddddddd-dddd-4ddd-8ddd-dddddddddddd'
 Q5='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
 
 "${PSQL[@]}" <<SQL
-insert into public.documents(id,company_id,site_id,kind,number,customer_name,status,currency,vat_rate,lines,subtotal,vat_amount,total,discount_pct,discount_amount,paid_amount)
+insert into public.documents(id,company_id,site_id,kind,number,customer_name,status,currency,vat_rate,lines,notes,subtotal,vat_amount,total,reference,sales_rep,discount_pct,discount_amount,paid_amount)
 values
- ('$Q1','$COMPANY','$SITE','quote','Q-001','Test customer','draft','ZAR',15,'[]',100,15,115,0,0,0),
- ('$Q2','$COMPANY','$SITE','quote','Q-002','Test customer','draft','ZAR',15,'[]',100,15,115,0,0,0),
- ('$Q3','$COMPANY','$SITE','quote','Q-003','Test customer','draft','ZAR',15,'[]',100,15,115,0,0,0),
- ('$Q4','$OTHER_COMPANY','$SITE','quote','Q-004','Other tenant','draft','ZAR',15,'[]',100,15,115,0,0,0),
- ('$Q5','$COMPANY','$OTHER_SITE','quote','Q-005','Other site','draft','ZAR',15,'[]',100,15,115,0,0,0);
+ ('$Q1','$COMPANY','$SITE','quote','Q-001','Test customer','draft','ZAR',15,'[{"d":"Preventive maintenance","q":2,"p":50,"x":0}]','Acceptance fixture notes',100,15,115,'REF-001','Test sales rep',5,5,0),
+ ('$Q2','$COMPANY','$SITE','quote','Q-002','Test customer','draft','ZAR',15,'[{"d":"Preventive maintenance","q":2,"p":50,"x":0}]','Concurrent fixture notes',100,15,115,'REF-002','Test sales rep',5,5,0),
+ ('$Q3','$COMPANY','$SITE','quote','Q-003','Test customer','draft','ZAR',15,'[{"d":"Preventive maintenance","q":2,"p":50,"x":0}]','Conflict fixture notes',100,15,115,'REF-003','Test sales rep',5,5,0),
+ ('$Q4','$OTHER_COMPANY','$SITE','quote','Q-004','Other tenant','draft','ZAR',15,'[{"d":"Preventive maintenance","q":2,"p":50,"x":0}]','Other tenant notes',100,15,115,'REF-004','Other sales rep',5,5,0),
+ ('$Q5','$COMPANY','$OTHER_SITE','quote','Q-005','Other site','draft','ZAR',15,'[{"d":"Preventive maintenance","q":2,"p":50,"x":0}]','Other site notes',100,15,115,'REF-005','Other sales rep',5,5,0);
 SQL
 
 auth_call() {
@@ -92,13 +103,34 @@ auth_call_without_role() {
 }
 
 # First conversion and repeat request: exactly one invoice, second response idempotent.
-first="$(auth_call "$Q1" "INV-001")"
-second="$(auth_call "$Q1" "INV-RETRY")"
-grep -q '"already_converted": false' <<<"$first"
-grep -q '"already_converted": true' <<<"$second"
+if ! first="$(auth_call "$Q1" "INV-001" 2>&1)"; then
+  echo "First quote conversion failed: $first" >&2
+  exit 1
+fi
+if ! second="$(auth_call "$Q1" "INV-RETRY" 2>&1)"; then
+  echo "Repeated quote conversion failed: $second" >&2
+  exit 1
+fi
+if ! grep -q '"already_converted": false' <<<"$first"; then
+  echo "Unexpected first conversion response: $first" >&2
+  exit 1
+fi
+if ! grep -q '"already_converted": true' <<<"$second"; then
+  echo "Unexpected repeated conversion response: $second" >&2
+  exit 1
+fi
 count="$("${PSQL[@]}" -Atc "select count(*) from public.documents where kind='invoice' and converted_from='$Q1'")"
 status="$("${PSQL[@]}" -Atc "select status from public.documents where id='$Q1'")"
-[[ "$count" == "1" && "$status" == "accepted" ]]
+if [[ "$count" != "1" || "$status" != "accepted" ]]; then
+  echo "Conversion state mismatch: invoice_count=$count quote_status=$status first=$first second=$second" >&2
+  exit 1
+fi
+# The invoice must carry the complete quote payload, not merely the quote id.
+payload="$("${PSQL[@]}" -Atc "select (i.customer_name is not distinct from q.customer_name and i.currency is not distinct from q.currency and i.vat_rate is not distinct from q.vat_rate and i.lines is not distinct from q.lines and i.notes is not distinct from q.notes and i.subtotal is not distinct from q.subtotal and i.vat_amount is not distinct from q.vat_amount and i.total is not distinct from q.total and i.reference is not distinct from q.reference and i.sales_rep is not distinct from q.sales_rep and i.discount_pct is not distinct from q.discount_pct and i.discount_amount is not distinct from q.discount_amount) from public.documents i join public.documents q on q.id=i.converted_from where q.id='$Q1' and i.kind='invoice'")"
+if [[ "$payload" != "t" ]]; then
+  echo "Converted invoice did not preserve the complete quote payload: $payload" >&2
+  exit 1
+fi
 
 # Two concurrent requests for the same quote serialize on the quote row and cannot duplicate.
 auth_call "$Q2" "INV-002A" >"$TMP/a" 2>&1 &

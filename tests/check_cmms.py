@@ -1163,7 +1163,8 @@ if not logistics_migration.exists():
 logistics_sql = logistics_migration.read_text(encoding="utf-8")
 for marker in [
     "revoke all on table public.logistics_tracking_events from public, anon, authenticated, service_role",
-    "grant select, insert on table public.logistics_tracking_events to authenticated, service_role",
+    "grant select, insert on table public.logistics_tracking_events to authenticated",
+    "grant select on table public.logistics_tracking_events to service_role",
     "revoke all on table public.logistics_pod_signoffs from public, anon, authenticated, service_role",
     "drop policy if exists logistics_shipments_delete",
     "event_type = 'scan'",
@@ -1181,6 +1182,7 @@ for marker in [
     "for update;",
     "v_role is null or v_role not in",
     "new.event_at := statement_timestamp()",
+    "for update;",
     "new.dispatched_at := statement_timestamp()",
 ]:
     if marker.lower() not in logistics_sql.lower():

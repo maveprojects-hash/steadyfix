@@ -276,6 +276,12 @@ fi
 if auth_sql manager "update public.logistics_pod_signoffs set notes='tampered' where shipment_id='$S1';" >"$TMP/pod-update" 2>&1; then
   echo "Expected POD signoff UPDATE to fail"; exit 1
 fi
+if "${PSQL[@]}" -c "update public.logistics_pod_signoffs set notes='tampered' where shipment_id='$S1';" >"$TMP/pod-owner-update" 2>&1; then
+  echo "Expected immutable POD trigger to reject owner UPDATE"; exit 1
+fi
+if "${PSQL[@]}" -c "delete from public.logistics_pod_signoffs where shipment_id='$S1';" >"$TMP/pod-owner-delete" 2>&1; then
+  echo "Expected immutable POD trigger to reject owner DELETE"; exit 1
+fi
 if auth_sql manager "delete from public.logistics_shipments where id='$S1';" >"$TMP/shipment-delete" 2>&1; then
   echo "Expected shipment DELETE to fail"; exit 1
 fi

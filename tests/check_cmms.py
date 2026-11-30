@@ -610,10 +610,12 @@ print("Industry Quick Access dropdown rendering, navigation, keyboard and dismis
 choose_start = workspace_code.index("async function chooseIndustryWorkspace(slug){")
 choose_end = workspace_code.index("\nasync function sfIndustryHub()", choose_start)
 choose_function = workspace_code[choose_start:choose_end]
-for marker in ["select('company_id,primary_industry_slug').maybeSingle()", "data.primary_industry_slug!==slug", "await loadIndustryProfile();renderIndustrySelector();", "buildNav();", "cur='industry_workspace';draw();"]:
+for marker in ["if(!isMgr())", "if(!confirm(", "const saved=await savePrimaryIndustry(slug);", "if(!saved)return;", "cur='industry_workspace';draw();"]:
     if marker not in choose_function:
         raise SystemExit(f"Quick Access industry-switch regression marker missing: {marker}")
-print("Quick Access industry persistence verification and navigation refresh: PASS")
+if "sb.from('company_industry_profiles').update(" in choose_function:
+    raise SystemExit("Quick Access must use the shared verified profile save path, not a duplicate database write")
+print("Quick Access delegates to the shared verified company-scoped industry save path: PASS")
 
 # Changing a primary industry must refresh dashboard-dependent industry content.
 save_start = html.index("async function savePrimaryIndustry(slug){")

@@ -858,7 +858,7 @@ print("iAssistant workshop job-card tool availability: PASS")
 assistant_ui = (root / "maintdesk_app.html").read_text(encoding="utf-8")
 if '"sensors"' not in allowed_block or '"readings"' not in allowed_block:
     raise SystemExit("iAssistant must be able to search sensor configuration and readings")
-if 'const READ_ONLY_TABLES = ["stock_items", "sensors", "readings"]' not in assistant_endpoint:
+if 'const READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events"]' not in assistant_endpoint:
     raise SystemExit("iAssistant must keep sensor configuration and readings read-only")
 for marker in [
     'sb.from("sensors").select("id,name,kind,unit")',

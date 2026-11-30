@@ -348,9 +348,11 @@ async function savePrimaryIndustry(slug){
   if(error)throw error;
   if(!data||data.primary_industry_slug!==slug)throw new Error('No company profile row was updated. Check manager access and company profile setup.');
   await loadIndustryProfile();renderIndustrySelector();buildNav();draw();
+  return true;
  }catch(error){
   alert('Industry switch failed: '+(error?.message||'Unknown error'));
-  await loadIndustryProfile().catch(()=>{});renderIndustrySelector();
+  await loadIndustryProfile().catch(()=>{});renderIndustrySelector();buildNav();
+  return false;
  }finally{if(btn)btn.disabled=false}
 }
 async function saveIndustryProfile(){

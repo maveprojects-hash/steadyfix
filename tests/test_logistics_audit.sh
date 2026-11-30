@@ -206,6 +206,16 @@ if auth_sql technician "insert into public.logistics_tracking_events(company_id,
   echo "Expected direct lifecycle event insertion to fail"; exit 1
 fi
 
+if auth_sql technician "insert into public.logistics_pod_signoffs(company_id,site_id,shipment_id,receiver_name,signature_points,receiver_consent,signed_by) values ('$COMPANY','$SITE','$S1','Receiver','$SIGNATURE'::jsonb,true,'$USER');" >"$TMP/direct-pod-insert" 2>&1; then
+  echo "Expected direct POD signoff insertion to fail"; exit 1
+fi
+if "${PSQL[@]}" -c "set role service_role; update public.logistics_tracking_events set notes='tampered' where shipment_id='$S1';" >"$TMP/service-event-update" 2>&1; then
+  echo "Expected service_role tracking-event UPDATE to fail"; exit 1
+fi
+if "${PSQL[@]}" -c "set role service_role; delete from public.logistics_shipments where id='$S1';" >"$TMP/service-shipment-delete" 2>&1; then
+  echo "Expected service_role shipment DELETE to fail"; exit 1
+fi
+
 # UPDATE/DELETE are denied to API roles and rejected by immutable triggers even for table owners.
 if auth_sql manager "update public.logistics_tracking_events set notes='tampered' where shipment_id='$S1';" >"$TMP/event-update" 2>&1; then
   echo "Expected tracking-event UPDATE to fail"; exit 1

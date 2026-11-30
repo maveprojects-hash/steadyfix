@@ -232,6 +232,9 @@ fi
 if "${PSQL[@]}" -c "update public.logistics_tracking_events set notes='tampered' where shipment_id='$S1';" >"$TMP/event-owner-update" 2>&1; then
   echo "Expected immutable tracking trigger to reject owner UPDATE"; exit 1
 fi
+if "${PSQL[@]}" -c "delete from public.logistics_tracking_events where shipment_id='$S1';" >"$TMP/event-owner-delete" 2>&1; then
+  echo "Expected immutable tracking trigger to reject owner DELETE"; exit 1
+fi
 
 # Technicians may progress a job but cannot edit the booked waybill identity or recipient.
 if auth_sql technician "update public.logistics_shipments set recipient_name='Changed' where id='$S1';" >"$TMP/tech-edit" 2>&1; then

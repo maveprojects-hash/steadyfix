@@ -9,7 +9,8 @@ drop policy if exists logistics_shipments_delete on public.logistics_shipments;
 -- Tracking and receiver signoff records are append-only. Keep read/insert for authenticated scans and
 -- service-side lifecycle events, but remove UPDATE/DELETE/TRUNCATE from every API role.
 revoke all on table public.logistics_tracking_events from public, anon, authenticated, service_role;
-grant select, insert on table public.logistics_tracking_events to authenticated, service_role;
+grant select, insert on table public.logistics_tracking_events to authenticated;
+grant select on table public.logistics_tracking_events to service_role;
 drop policy if exists logistics_tracking_events_update on public.logistics_tracking_events;
 drop policy if exists logistics_tracking_events_delete on public.logistics_tracking_events;
 
@@ -333,7 +334,8 @@ create or replace function public.guard_logistics_tracking_event_insert()
 returns trigger
 language plpgsql
 set search_path = pg_catalog, public
-as $$
+as $
+declare v_shipment_status text;
 begin
   if new.event_type = 'scan' then
     if new.created_by is distinct from auth.uid() then
@@ -345,20 +347,20 @@ begin
     if new.notes is not null and length(new.notes) > 2000 then
       raise exception 'Tracking scan notes are too long';
     end if;
-    if not exists (
-      select 1 from public.logistics_shipments s
-      where s.id = new.shipment_id
-        and s.company_id = new.company_id
-        and s.site_id = new.site_id
-        and s.status is not distinct from new.status
-        and s.status not in ('delivered','returned')
-    ) then
+    select s.status into v_shipment_status
+    from public.logistics_shipments s
+    where s.id = new.shipment_id
+      and s.company_id = new.company_id
+      and s.site_id = new.site_id
+    for update;
+    if not found or v_shipment_status is distinct from new.status
+      or v_shipment_status in ('delivered','returned') then
       raise exception 'Tracking scan must match an active shipment at the same company and site';
     end if;
     new.event_at := statement_timestamp();
     return new;
   end if;
-  if current_user not in ('postgres','service_role') then
+  if current_user <> 'postgres' then
     raise exception 'Shipment lifecycle events are system-generated';
   end if;
   return new;

@@ -1208,3 +1208,42 @@ if "sfDeleteShipment" in workspace_code or "Delete this consignment and its trac
 if not (root / "tests" / "test_logistics_audit.sh").exists():
     raise SystemExit("Missing PostgreSQL Logistics audit regression runner")
 print("Logistics lifecycle, POD, scan and immutable audit safeguards: PASS")
+
+
+# Fleet assignment workflow must be available in the Fleet workspace and protected by transactional database guards.
+fleet_migration = root / "supabase" / "migrations" / "20261130120000_fleet_vehicle_assignment_workflow.sql"
+if not fleet_migration.exists():
+    raise SystemExit("Missing Fleet vehicle assignment migration")
+fleet_sql = fleet_migration.read_text(encoding="utf-8")
+for marker in [
+    "create table if not exists public.fleet_vehicle_assignments",
+    "fleet_vehicle_assignments_one_active_vehicle_uidx",
+    "fleet_vehicle_assignments_one_active_driver_uidx",
+    "assign_fleet_vehicle",
+    "release_fleet_vehicle_assignment",
+    "v_role is null or v_role not in",
+    "for update",
+    "vehicles_assignment_status_guard",
+    "vehicles_assignment_identity_guard",
+    "Fleet assignment history is retained and cannot be deleted",
+    "revoke all on table public.fleet_vehicle_assignments from public, anon, authenticated, service_role",
+]:
+    if marker.lower() not in fleet_sql.lower():
+        raise SystemExit(f"Missing Fleet assignment database safeguard: {marker}")
+
+for marker in [
+    "['assign','Assignments']",
+    "async function fleetAssignments()",
+    "async function fleetAssignVehicle()",
+    "async function fleetReleaseAssignment(id)",
+    "Vehicles assigned",
+    "Only active company users with access to this site can be assigned",
+    "release the assignment before changing it",
+]:
+    if marker not in app_code:
+        raise SystemExit(f"Missing Fleet assignment UI feature: {marker}")
+if "industry_workspaces.js?v=20261130-fleet-assignments-logistics-audit" not in html:
+    raise SystemExit("Fleet and Logistics workspace asset cache key was not updated")
+if not (root / "tests" / "test_fleet_assignments.sh").exists():
+    raise SystemExit("Missing Fleet assignment PostgreSQL regression runner")
+print("Fleet assignment, duplicate-booking, vehicle status and site-scope safeguards: PASS")

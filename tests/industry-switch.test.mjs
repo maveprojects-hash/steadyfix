@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
 const html = await readFile(new URL("../maintdesk_app.html", import.meta.url), "utf8");
+const workspaceCode = await readFile(new URL("../industry_workspaces.js", import.meta.url), "utf8");
 const helperStart = html.indexOf("function buildIndustrySwitchSecondaries(current,selected,existing){");
 const helperEnd = html.indexOf("\n}\n", helperStart) + 2;
 const switchStart = html.indexOf("async function savePrimaryIndustry(slug){");
@@ -12,6 +13,10 @@ assert.ok(helperStart >= 0 && helperEnd > helperStart, "industry secondary helpe
 assert.ok(switchStart >= 0 && switchEnd > switchStart, "industry switch handler must exist");
 const helperSource = html.slice(helperStart, helperEnd);
 const switchSource = html.slice(switchStart, switchEnd);
+const chooseStart = workspaceCode.indexOf("async function chooseIndustryWorkspace(slug){");
+const chooseEnd = workspaceCode.indexOf("\\nasync function sfIndustryHub(){", chooseStart);
+assert.ok(chooseStart >= 0 && chooseEnd > chooseStart, "industry workspace picker must exist");
+const chooseSource = workspaceCode.slice(chooseStart, chooseEnd);
 
 function harness({ profile, response = { data: { company_id: "company-1", primary_industry_slug: "logistics-transport" }, error: null }, manager = true } = {}) {
   const calls = { payload: null, scope: null, alert: [], reload: 0, selector: 0, nav: 0, draw: 0 };
@@ -22,6 +27,8 @@ function harness({ profile, response = { data: { company_id: "company-1", primar
     me: { company_id: "company-1" },
     $: (id) => id === "industryQuickAccessBtn" ? button : null,
     isMgr: () => manager,
+    confirm: () => true,
+    cur: "dash",
     alert: (message) => calls.alert.push(message),
     loadIndustryProfile: async () => { calls.reload++; },
     renderIndustrySelector: () => { calls.selector++; },
@@ -101,4 +108,23 @@ test("non-managers and unsupported industry slugs cannot write a profile", async
   const invalid = harness();
   await invalid.save("purple-everything");
   assert.equal(invalid.calls.payload, null);
+});
+
+
+test("Quick Access industry selection uses the same activity-preserving company-scoped save path", async () => {
+  const h = harness();
+  await h.choose("logistics-transport");
+  assert.equal(h.calls.payload.primary_industry_slug, "logistics-transport");
+  assert.deepEqual(Array.from(h.calls.payload.secondary_industry_slugs), ["property-management-facilities", "hospitality-tourism"]);
+  assert.deepEqual(h.calls.scope, { column: "company_id", value: "company-1" });
+  assert.equal(h.sandbox.cur, "industry_workspace");
+  assert.equal(h.calls.draw, 2);
+});
+
+test("Quick Access cancellation leaves the company industry unchanged", async () => {
+  const h = harness();
+  h.sandbox.confirm = () => false;
+  await h.choose("logistics-transport");
+  assert.equal(h.calls.payload, null);
+  assert.equal(h.sandbox.cur, "dash");
 });

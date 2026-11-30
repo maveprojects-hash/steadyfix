@@ -69,6 +69,9 @@ jobs:
       - name: Run Fleet assignment and duplicate-booking PostgreSQL regression
         run: bash tests/test_fleet_assignments.sh
 
+      - name: Run device-ingestion PUBLIC privilege PostgreSQL regression
+        run: bash tests/test_device_ingest_privileges.sh
+
       - name: Install browser QA dependencies
         run: npm install --no-audit --no-fund
       - name: Install Chromium for document output tests

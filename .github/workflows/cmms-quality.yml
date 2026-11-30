@@ -10,6 +10,7 @@ on:
       - "communication.css"
       - "supabase/migrations/**"
       - "supabase/functions/smart-endpoint/**"
+      - "supabase/functions/send-document-email/**"
       - "tests/**"
       - "package.json"
       - "playwright.config.mjs"
@@ -76,6 +77,12 @@ jobs:
 
       - name: Install browser QA dependencies
         run: npm install --no-audit --no-fund
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check authenticated document email Edge Function
+        run: deno check --no-lock --node-modules-dir=auto supabase/functions/send-document-email/index.ts
       - name: Install Chromium for document output tests
         run: npx playwright install chromium
       - name: Run responsive preview, PDF download and native-share browser tests

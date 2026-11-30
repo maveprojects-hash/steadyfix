@@ -167,7 +167,7 @@ if not industry_js.exists():
     raise SystemExit("Missing industry workspace module")
 subprocess.run(["node", "--check", str(industry_js)], check=True)
 industry_code = industry_js.read_text(encoding="utf-8")
-if '<script src="industry_workspaces.js?v=20261130-distinct-industry-palettes">' not in html:
+if '<script src="industry_workspaces.js?v=20261130-logistics-audit-integrity">' not in html:
     raise SystemExit("Industry workspace asset must be cache-busted after workspace updates")
 for marker in [
     "SF_INDUSTRY_THEMES",
@@ -1154,3 +1154,57 @@ for marker in [
     if marker not in html:
         raise SystemExit("Generic tenant write/reference guard missing: " + marker)
 print("Generic module delete and assignee tenant scope: PASS")
+
+
+# Logistics shipment lifecycle and audit history must be protected in the UI and database.
+logistics_migration = root / "supabase" / "migrations" / "20261130100000_logistics_audit_and_lifecycle_guards.sql"
+if not logistics_migration.exists():
+    raise SystemExit("Missing Logistics audit/lifecycle migration")
+logistics_sql = logistics_migration.read_text(encoding="utf-8")
+for marker in [
+    "revoke all on table public.logistics_tracking_events from public, anon, authenticated, service_role",
+    "grant select, insert on table public.logistics_tracking_events to authenticated",
+    "grant select on table public.logistics_tracking_events to service_role",
+    "revoke all on table public.logistics_pod_signoffs from public, anon, authenticated, service_role",
+    "drop policy if exists logistics_shipments_delete",
+    "event_type = 'scan'",
+    "validate_logistics_shipment()",
+    "security definer",
+    "guard_logistics_shipment_initial_status",
+    "guard_logistics_shipment_identity",
+    "guard_logistics_shipment_role_updates",
+    "guard_logistics_shipment_status_transition",
+    "guard_logistics_pod_metadata",
+    "guard_logistics_dispatch_timestamp",
+    "guard_logistics_shipment_delete",
+    "guard_logistics_tracking_event_insert",
+    "guard_logistics_tracking_event_mutation",
+    "guard_logistics_pod_signoff_mutation",
+    "guard_logistics_pod_signature_coordinates",
+    "for update;",
+    "v_role is null or v_role not in",
+    "new.event_at := statement_timestamp()",
+    "for update;",
+    "new.dispatched_at := statement_timestamp()",
+]:
+    if marker.lower() not in logistics_sql.lower():
+        raise SystemExit(f"Missing Logistics database integrity safeguard: {marker}")
+
+for marker in [
+    "function sfAllowedShipmentStatuses(status)",
+    "out_for_delivery:['delivered','at_depot','exception']",
+    "A scan location is required.",
+    "One or more shipment fields exceed the allowed length.",
+    "Package count must be between 1 and 10000.",
+    "Scan location cannot exceed 240 characters.",
+    "Tracking history and signed POD records are retained for audit",
+    "x.status==='out_for_delivery'?",
+    "record_logistics_pod_signoff",
+]:
+    if marker not in workspace_code:
+        raise SystemExit(f"Missing Logistics UI lifecycle safeguard: {marker}")
+if "sfDeleteShipment" in workspace_code or "Delete this consignment and its tracking history" in workspace_code:
+    raise SystemExit("Logistics UI must not expose shipment deletion that destroys audit history")
+if not (root / "tests" / "test_logistics_audit.sh").exists():
+    raise SystemExit("Missing PostgreSQL Logistics audit regression runner")
+print("Logistics lifecycle, POD, scan and immutable audit safeguards: PASS")

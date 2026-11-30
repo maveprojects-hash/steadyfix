@@ -426,17 +426,17 @@ async function sfLogisticsWorkspace(){
   SF_LOGISTICS_SHIPMENTS=shipments;
   const count=s=>SF_LOGISTICS_SHIPMENTS.filter(x=>x.status===s).length;
   const cards=SF_LOGISTICS_SHIPMENTS.map(x=>{
-    const opts=SF_SHIPMENT_STATUSES.map(s=>'<option value="'+s+'" '+(s===x.status?'selected':'')+'>'+esc(cap(s))+'</option>').join('');
+    const opts=sfAllowedShipmentStatuses(x.status).map(s=>'<option value="'+s+'" '+(s===x.status?'selected':'')+'>'+esc(cap(s))+'</option>').join('');
     return '<div class="card"><div class="ct"><div>'+esc(x.waybill_no)+' · '+esc(x.recipient_name)+'</div><div class="chips">'+chip(x.status,cap(x.status))+'</div></div>'+
       '<div class="kv"><span>Tracking number</span><b>'+esc(x.tracking_no||x.waybill_no)+'</b><span>From</span><b>'+esc(x.origin_address)+'</b><span>To</span><b>'+esc(x.destination_address)+'</b><span>Parcel</span><b>'+esc(x.package_count)+' package(s) · '+esc(x.parcel_description||'-')+'</b><span>Expected delivery</span><b>'+esc(x.expected_delivery||'-')+'</b></div>'+
       (x.status==='delivered'?'<div class="p"><b>Proof of delivery</b><div class="kv"><span>Received by</span><b>'+esc(x.pod_recipient_name||'-')+'</b><span>Delivered at</span><b>'+esc(x.delivered_at?new Date(x.delivered_at).toLocaleString('en-ZA'):'-')+'</b><span>Reference</span><b>'+esc(x.pod_reference||'-')+'</b><span>Notes</span><b>'+esc(x.pod_notes||'-')+'</b></div></div>':'')+
-      '<div class="ca noprint"><button onclick="sfPrintWaybill(\''+x.id+'\')">Print waybill</button>'+(['delivered','returned'].includes(x.status)?'':'<button onclick="sfAddShipmentScan(\''+x.id+'\')">Add tracking scan</button><button onclick="sfCapturePOD(\''+x.id+'\')">Proof of delivery</button>')+(isMgr()?'<button class="x2" onclick="sfDeleteShipment(\''+x.id+'\')">Delete</button>':'')+'</div>'+
+      '<div class="ca noprint"><button onclick="sfPrintWaybill(\''+x.id+'\')">Print waybill</button>'+(['delivered','returned'].includes(x.status)?'':'<button onclick="sfAddShipmentScan(\''+x.id+'\')">Add tracking scan</button>')+(x.status==='out_for_delivery'?'<button onclick="sfCapturePOD(\''+x.id+'\')">Proof of delivery</button>':'')+'</div>'+
       '<label class="el noprint">Update shipment status<select onchange="sfUpdateShipmentStatus(\''+x.id+'\',this.value)">'+opts+'</select></label>'+
       '<div class="rl"><b>Tracking history</b> <button class="noprint" onclick="sfLoadShipmentHistory(\''+x.id+'\')">Load tracking history</button></div><div id="sfShipmentHistory_'+x.id+'" data-offset="0" data-loaded="false"><div class="note">Tracking scans load when requested.</div></div>'+
       '</div>';
   }).join('')||'<div class="p">No consignments yet. Create your first waybill below.</div>';
   return '<div class="bar2 noprint"><button onclick="goTab(\'industry_workspace\')">← Logistics workspace</button><button onclick="goTab(\'fleet\')">Fleet & GPS</button><button onclick="goTab(\'rep\')">Reports</button></div>'+
-    '<h2>Parcel operations & waybills</h2><div class="note">Create consignments, print waybills, track each depot hand-off and capture the receiving person and proof-of-delivery reference. All records are restricted to this company and site.</div>'+
+    '<h2>Parcel operations & waybills</h2><div class="note">Create consignments, print waybills, track each depot hand-off and capture the receiving person and proof-of-delivery reference. All records are restricted to this company and site. Tracking history and signed POD records are retained for audit; use status changes to close a consignment instead of deleting it.</div>'+
     '<div class="g"><div class="k"><b>'+SF_LOGISTICS_SHIPMENTS.length+'</b><span>Total consignments</span></div><div class="k"><b>'+count('in_transit')+'</b><span>In transit</span></div><div class="k"><b>'+count('out_for_delivery')+'</b><span>Out for delivery</span></div><div class="k"><b>'+count('delivered')+'</b><span>Delivered</span></div><div class="k"><b>'+count('exception')+'</b><span>Exceptions</span></div></div>'+
     '<details class="p noprint" open><summary>＋ Create consignment / waybill</summary><div class="f" style="margin-top:10px">'+
     '<label class="el">Waybill number<input id="sfWaybill" placeholder="e.g. SF-2026-0001"></label><label class="el">Tracking number<input id="sfTracking" placeholder="Optional; defaults to waybill"></label>'+
@@ -447,22 +447,47 @@ async function sfLogisticsWorkspace(){
     '<button class="b" onclick="sfCreateShipment()">Create waybill</button></details>'+cards;
 }
 async function sfCreateShipment(){
-  const waybill=$('sfWaybill').value.trim(),recipient=$('sfRecipient').value.trim(),origin=$('sfOrigin').value.trim(),destination=$('sfDestination').value.trim();
+  const waybill=$('sfWaybill').value.trim(),tracking=$('sfTracking').value.trim(),sender=$('sfSender').value.trim(),recipient=$('sfRecipient').value.trim(),phone=$('sfRecipientPhone').value.trim(),origin=$('sfOrigin').value.trim(),destination=$('sfDestination').value.trim(),parcel=$('sfParcel').value.trim();
   if(!waybill||!recipient||!origin||!destination)return alert('Waybill number, recipient, origin and destination are required.');
-  const row={company_id:me.company_id,site_id:site,waybill_no:waybill,tracking_no:$('sfTracking').value.trim()||waybill,sender_name:$('sfSender').value.trim()||null,recipient_name:recipient,recipient_phone:$('sfRecipientPhone').value.trim()||null,origin_address:origin,destination_address:destination,parcel_description:$('sfParcel').value.trim()||null,package_count:Math.max(1,parseInt($('sfPackageCount').value,10)||1),weight_kg:$('sfWeight').value===''?null:Number($('sfWeight').value),service_level:$('sfServiceLevel').value,expected_delivery:$('sfExpected').value||null,status:'booked',created_by:me.id};
+  if(waybill.length>120||tracking.length>120||recipient.length>160||sender.length>160||phone.length>60||origin.length>500||destination.length>500||parcel.length>1000)return alert('One or more shipment fields exceed the allowed length.');
+  const packageCount=$('sfPackageCount').value===''?1:Number.parseInt($('sfPackageCount').value,10);
+  if(!Number.isInteger(packageCount)||packageCount<1||packageCount>10000)return alert('Package count must be between 1 and 10000.');
+  const weight=$('sfWeight').value===''?null:Number($('sfWeight').value);
+  if(weight!==null&&(!Number.isFinite(weight)||weight<0||weight>1000000))return alert('Shipment weight must be between 0 and 1000000 kg.');
+  const serviceLevel=$('sfServiceLevel').value;
+  if(!['standard','express','overnight','same_day'].includes(serviceLevel))return alert('Choose a valid shipment service level.');
+  const row={company_id:me.company_id,site_id:site,waybill_no:waybill,tracking_no:tracking||waybill,sender_name:sender||null,recipient_name:recipient,recipient_phone:phone||null,origin_address:origin,destination_address:destination,parcel_description:parcel||null,package_count:packageCount,weight_kg:weight,service_level:serviceLevel,expected_delivery:$('sfExpected').value||null,status:'booked',created_by:me.id};
   const {error}=await sb.from('logistics_shipments').insert(row);if(error)return alert('Could not create waybill: '+error.message);draw();
 }
+function sfAllowedShipmentStatuses(status){
+  const transitions={
+    booked:['collected','exception'],
+    collected:['in_transit','exception'],
+    in_transit:['at_depot','out_for_delivery','exception'],
+    at_depot:['out_for_delivery','in_transit','exception'],
+    out_for_delivery:['delivered','at_depot','exception'],
+    exception:['booked','collected','in_transit','at_depot','out_for_delivery','returned'],
+    delivered:[],
+    returned:[]
+  };
+  return [status,...(transitions[status]||[])];
+}
 async function sfUpdateShipmentStatus(id,status){
-  if(!SF_SHIPMENT_STATUSES.includes(status))return;
-  if(status==='delivered'){sfCapturePOD(id);return;}
-  const {error}=await sb.from('logistics_shipments').update({status,delivered_at:status==='delivered'?new Date().toISOString():null}).eq('id',id).eq('company_id',me.company_id).eq('site_id',site);
+  const shipment=SF_LOGISTICS_SHIPMENTS.find(x=>x.id===id);if(!shipment)return;
+  if(!sfAllowedShipmentStatuses(shipment.status).includes(status))return alert('That shipment status transition is not allowed.');
+  if(status===shipment.status)return;
+  if(status==='delivered'){if(shipment.status!=='out_for_delivery')return alert('Move the shipment to Out for delivery before capturing proof of delivery.');sfCapturePOD(id);return;}
+  const {error}=await sb.from('logistics_shipments').update({status}).eq('id',id).eq('company_id',me.company_id).eq('site_id',site);
   if(error)alert('Could not update shipment: '+error.message);else draw();
 }
 async function sfAddShipmentScan(id){
-  const location=prompt('Depot, town or scan location:');if(location===null)return;
-  const notes=prompt('Scan notes (optional):')||null;
   const shipment=SF_LOGISTICS_SHIPMENTS.find(x=>x.id===id);if(!shipment)return;
-  const {error}=await sb.from('logistics_tracking_events').insert({company_id:me.company_id,site_id:site,shipment_id:id,event_type:'scan',status:shipment.status,location:location.trim()||null,notes,created_by:me.id});
+  if(['delivered','returned'].includes(shipment.status))return alert('Tracking history is closed for this shipment.');
+  const location=prompt('Depot, town or scan location:');if(location===null)return;
+  const cleanLocation=location.trim();if(!cleanLocation)return alert('A scan location is required.');if(cleanLocation.length>240)return alert('Scan location cannot exceed 240 characters.');
+  const notesInput=prompt('Scan notes (optional):');if(notesInput===null)return;
+  const notes=notesInput.trim()||null;if(notes&&notes.length>2000)return alert('Scan notes cannot exceed 2000 characters.');
+  const {error}=await sb.from('logistics_tracking_events').insert({company_id:me.company_id,site_id:site,shipment_id:id,event_type:'scan',status:shipment.status,location:cleanLocation,notes,created_by:me.id});
   if(error)alert('Could not save tracking scan: '+error.message);else draw();
 }
 function sfCapturePOD(id){SF_POD_SHIPMENT_ID=id;cur='logistics_pod';draw()}
@@ -475,19 +500,15 @@ async function sfLogisticsPODPage(){
   ]);
   if(sr.error)throw sr.error;if(pr.error)throw pr.error;if(!sr.data)return '<h2>Proof of delivery</h2><div class="p">This consignment is not available at this site.</div>';
   const x=sr.data,p=pr.data;
+  if(x.status!=='out_for_delivery'&&x.status!=='delivered')return '<div class="bar2 noprint"><button onclick="goTab(\'logistics_ops\')">← Back to consignments</button></div><h2>Proof of delivery</h2><div class="note">Proof of delivery can only be captured after the consignment reaches Out for delivery.</div>';
   if(x.status==='delivered')return '<div class="bar2 noprint"><button onclick="goTab(\'logistics_ops\')">← Back to consignments</button><button onclick="sfPrintWaybill(\''+id+'\')">Print waybill</button></div><h2>Proof of delivery · '+esc(x.waybill_no)+'</h2><div class="p"><b>Delivered to '+esc(x.pod_recipient_name||'Receiver')+'</b><div class="kv"><span>Delivered at</span><b>'+esc(x.delivered_at?new Date(x.delivered_at).toLocaleString('en-ZA'):'-')+'</b><span>Reference</span><b>'+esc(x.pod_reference||'-')+'</b><span>Notes</span><b>'+esc(x.pod_notes||'-')+'</b></div>'+(p?'<div class="rl"><b>Electronic signature captured</b> · '+esc(p.receiver_name)+' · '+esc(new Date(p.signed_at).toLocaleString('en-ZA'))+'</div>'+sfSignatureSvg(p.signature_points):'<div class="note">This consignment was marked delivered before electronic signature capture was enabled.</div>')+'</div>';
-  return '<div class="bar2 noprint"><button onclick="goTab(\'logistics_ops\')">← Back to consignments</button><button onclick="sfPrintWaybill(\''+id+'\')">Print waybill</button></div><h2>Proof of delivery · '+esc(x.waybill_no)+'</h2><div class="p"><b>'+esc(x.recipient_name)+'</b><div class="note">'+esc(x.destination_address)+'</div><label class="el">Name of person receiving parcel<input id="sfPODReceiver" maxlength="160" value="'+esc(x.recipient_name||'')+'"></label><label class="el">Delivery reference (optional)<input id="sfPODReference" maxlength="200" placeholder="Delivery code or signed slip reference"></label><canvas id="sfPODSignaturePad" width="900" height="260" aria-label="Receiver signature pad" style="display:block;width:100%;height:150px;background:#fff;border:1px solid #9aa7b2;border-radius:8px;touch-action:none"></canvas><div class="ca noprint"><button onclick="sfClearSignature(\'sfPODSignaturePad\')">Clear signature</button></div><label class="el"><span><input id="sfPODConsent" type="checkbox"> I confirm I have received this consignment.</span></label><label class="el">Delivery notes<textarea id="sfPODNotes" placeholder="Optional delivery notes"></textarea></label><button class="b" onclick="sfSaveLogisticsPOD(\''+id+'\')">Confirm delivery and save signature</button></div>';
+  return '<div class="bar2 noprint"><button onclick="goTab(\'logistics_ops\')">← Back to consignments</button><button onclick="sfPrintWaybill(\''+id+'\')">Print waybill</button></div><h2>Proof of delivery · '+esc(x.waybill_no)+'</h2><div class="p"><b>'+esc(x.recipient_name)+'</b><div class="note">'+esc(x.destination_address)+'</div><label class="el">Name of person receiving parcel<input id="sfPODReceiver" maxlength="160" value="'+esc(x.recipient_name||'')+'"></label><label class="el">Delivery reference (optional)<input id="sfPODReference" maxlength="200" placeholder="Delivery code or signed slip reference"></label><canvas id="sfPODSignaturePad" width="900" height="260" aria-label="Receiver signature pad" style="display:block;width:100%;height:150px;background:#fff;border:1px solid #9aa7b2;border-radius:8px;touch-action:none"></canvas><div class="ca noprint"><button onclick="sfClearSignature(\'sfPODSignaturePad\')">Clear signature</button></div><label class="el"><span><input id="sfPODConsent" type="checkbox"> I confirm I have received this consignment.</span></label><label class="el">Delivery notes<textarea id="sfPODNotes" maxlength="2000" placeholder="Optional delivery notes"></textarea></label><button class="b" onclick="sfSaveLogisticsPOD(\''+id+'\')">Confirm delivery and save signature</button></div>';
 }
 async function sfSaveLogisticsPOD(id){
   const name=$('sfPODReceiver').value.trim(),consent=$('sfPODConsent').checked,strokes=SF_SIGNATURE_STROKES.filter(s=>s.length>1),points=strokes.reduce((a,s)=>a+s.length,0);
   if(!name)return alert('Enter the receiver name.');if(!consent)return alert('The receiver must confirm receipt.');if(!strokes.length||points<3)return alert('Capture the receiver signature first.');if(strokes.length>12||points>1000)return alert('Signature is too detailed. Clear it and sign again.');
   const {error}=await sb.rpc('record_logistics_pod_signoff',{p_shipment_id:id,p_receiver_name:name,p_signature_points:strokes,p_reference:$('sfPODReference').value.trim()||null,p_notes:$('sfPODNotes').value.trim()||null,p_receiver_consent:true});
   if(error)return alert('Could not save proof of delivery: '+error.message);alert('Proof of delivery saved.');cur='logistics_ops';draw();
-}
-async function sfDeleteShipment(id){
-  if(!isMgr()||!confirm('Delete this consignment and its tracking history?'))return;
-  const {error}=await sb.from('logistics_shipments').delete().eq('id',id).eq('company_id',me.company_id).eq('site_id',site);
-  if(error)alert(error.message);else draw();
 }
 async function sfPrintWaybill(id){
   const x=SF_LOGISTICS_SHIPMENTS.find(s=>s.id===id);if(!x)return;

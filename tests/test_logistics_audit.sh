@@ -175,6 +175,7 @@ USER='33333333-3333-4333-8333-333333333333'
 S1='44444444-4444-4444-8444-444444444444'
 S2='55555555-5555-4555-8555-555555555555'
 SIGNATURE='[[{"x":0.1,"y":0.1},{"x":0.5,"y":0.5},{"x":0.9,"y":0.9}]]'
+BAD_SIGNATURE='[[{"x":null,"y":0.1},{"x":0.5,"y":0.5}]]'
 
 auth_sql() {
   local app_role="$1"
@@ -239,7 +240,7 @@ fi
 if auth_sql "" "select public.record_logistics_pod_signoff('$S1','Receiver','$SIGNATURE'::jsonb,null,null,true);" >"$TMP/no-role" 2>&1; then
   echo "Expected missing role to fail closed"; exit 1
 fi
-if auth_sql technician "select public.record_logistics_pod_signoff('$S1','Receiver','[[{""x"":null,""y"":0.1},{""x"":0.5,""y"":0.5}]]'::jsonb,null,null,true);" >"$TMP/invalid-signature" 2>&1; then
+if auth_sql technician "select public.record_logistics_pod_signoff('$S1','Receiver','$BAD_SIGNATURE'::jsonb,null,null,true);" >"$TMP/invalid-signature" 2>&1; then
   echo "Expected null signature coordinates to fail"; exit 1
 fi
 auth_sql technician "select public.record_logistics_pod_signoff('$S1','Receiver','$SIGNATURE'::jsonb,null,null,true);"
@@ -280,8 +281,8 @@ pid_a=$!
 pid_b=$!
 wait "$pid_a"
 wait "$pid_b"
-successes="$(grep -h -c '^success$' "$TMP"/pod-*-result | awk '{s+=$1} END {print s+0}')"
-failures="$(grep -h -c '^failed$' "$TMP"/pod-*-result | awk '{s+=$1} END {print s+0}')"
+successes="$(awk '$0=="success"{s++} END {print s+0}' "$TMP"/pod-*-result)"
+failures="$(awk '$0=="failed"{s++} END {print s+0}' "$TMP"/pod-*-result)"
 pod_count="$("${PSQL[@]}" -Atc "select count(*) from public.logistics_pod_signoffs where shipment_id='$S2'")"
 status="$("${PSQL[@]}" -Atc "select status from public.logistics_shipments where id='$S2'")"
 [[ "$successes" == "1" && "$failures" == "1" && "$pod_count" == "1" && "$status" == "delivered" ]] || {

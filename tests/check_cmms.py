@@ -346,6 +346,35 @@ if "Andy AI" not in html or "active_department:cur" not in html or "Turn Verify 
 if "priorityTabs" not in html or "industryBanner" not in html:
     raise SystemExit("Industry templates are not personalising dashboard section order")
 
+# The main dashboard must query and render only the selected industry's enabled modules.
+dashboard_code = html.split("async function dash(){", 1)[1].split("\nconst SH=", 1)[0]
+for marker in [
+    "const dashboardModules=new Set",
+    "sfIndustryModules(slug)",
+    "overrides.disabled.has(id)",
+    "const load=(id,query)=>has(id)?query:Promise.resolve({data:[]})",
+    "load('work_orders'",
+    "load('pm_schedules'",
+    "load('chk'",
+    "load('stock_items'",
+    "load('purchase_orders'",
+    "load('shutdowns'",
+    "load('assets'",
+    "load('fleet'",
+    "load('damage_reports'",
+    "load('mon'",
+    "load('shifts'",
+    "load('suppliers'",
+    "isMgr()&&has('bud')",
+    "isMgr()&&has('inv')",
+    "has('fleet')?(await sb.from('workshop_jobs')",
+    "has('ohs')?await ohsStats()",
+    "S=S.filter(([,route])=>has(route))",
+]:
+    if marker not in dashboard_code:
+        raise SystemExit(f"Dashboard industry isolation is missing: {marker}")
+
+
 
 # Industry workspace entry point and Automation service operations.
 industry_workspaces = root / "industry_workspaces.js"

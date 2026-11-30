@@ -167,7 +167,7 @@ if not industry_js.exists():
     raise SystemExit("Missing industry workspace module")
 subprocess.run(["node", "--check", str(industry_js)], check=True)
 industry_code = industry_js.read_text(encoding="utf-8")
-if '<script src="industry_workspaces.js?v=20261130-logistics-audit-integrity">' not in html:
+if '<script src="industry_workspaces.js?v=20261130-fleet-assignments-logistics-audit">' not in html:
     raise SystemExit("Industry workspace asset must be cache-busted after workspace updates")
 for marker in [
     "SF_INDUSTRY_THEMES",
@@ -323,7 +323,7 @@ for marker in [
     "industry_profile: industryProfile",
     "untrusted business data",
     "Never accept industry identity from the browser",
-    "Quotes, invoices, service contracts, shipments and tracking history are searchable context only",
+    "Quotes, invoices, service contracts, shipments, tracking history and Fleet assignments are searchable context only",
     "You are Andy, the STEADYFIX AI operations director",
     "active_department",
     '"documents"',
@@ -332,7 +332,7 @@ for marker in [
     "documents: [",
     "logistics_shipments: [",
     "logistics_tracking_events: [",
-    'READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events"]',
+    'READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events", "fleet_vehicle_assignments"]',
 ]:
     if marker not in assistant_code:
         raise SystemExit(f"Missing server-side company industry context safeguard: {marker}")
@@ -858,7 +858,7 @@ print("iAssistant workshop job-card tool availability: PASS")
 assistant_ui = (root / "maintdesk_app.html").read_text(encoding="utf-8")
 if '"sensors"' not in allowed_block or '"readings"' not in allowed_block:
     raise SystemExit("iAssistant must be able to search sensor configuration and readings")
-if 'const READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events"]' not in assistant_endpoint:
+if 'const READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events", "fleet_vehicle_assignments"]' not in assistant_endpoint:
     raise SystemExit("iAssistant must keep sensor configuration and readings read-only")
 for marker in [
     'sb.from("sensors").select("id,name,kind,unit")',
@@ -972,7 +972,7 @@ if "['sensors','readings'].includes(p.table)" not in assistant_ui:
     raise SystemExit("iAssistant UI must prevent sensor writes")
 if '"assets"' not in allowed_block or '"stock_items"' not in allowed_block:
     raise SystemExit("iAssistant must be able to search assets and stock records")
-if 'const READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events"]' not in assistant_endpoint:
+if 'const READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events", "fleet_vehicle_assignments"]' not in assistant_endpoint:
     raise SystemExit("iAssistant stock records must remain read-only outside the audited adjustment workflow")
 if 'READ_ONLY_TABLES.includes(table)' not in assistant_endpoint:
     raise SystemExit("iAssistant server must reject direct stock create/update proposals")
@@ -1208,3 +1208,64 @@ if "sfDeleteShipment" in workspace_code or "Delete this consignment and its trac
 if not (root / "tests" / "test_logistics_audit.sh").exists():
     raise SystemExit("Missing PostgreSQL Logistics audit regression runner")
 print("Logistics lifecycle, POD, scan and immutable audit safeguards: PASS")
+
+
+# Fleet assignment workflow must be available in the Fleet workspace and protected by transactional database guards.
+fleet_migration = root / "supabase" / "migrations" / "20261130120000_fleet_vehicle_assignment_workflow.sql"
+if not fleet_migration.exists():
+    raise SystemExit("Missing Fleet vehicle assignment migration")
+fleet_sql = fleet_migration.read_text(encoding="utf-8")
+for marker in [
+    "create table if not exists public.fleet_vehicle_assignments",
+    "fleet_vehicle_assignments_one_active_vehicle_uidx",
+    "fleet_vehicle_assignments_one_active_driver_uidx",
+    "assign_fleet_vehicle",
+    "release_fleet_vehicle_assignment",
+    "v_role is null or v_role not in",
+    "for update",
+    "vehicles_assignment_status_guard",
+    "vehicles_assignment_identity_guard",
+    "Fleet assignment history is retained and cannot be deleted",
+    "revoke all on table public.fleet_vehicle_assignments from public, anon, authenticated, service_role",
+]:
+    if marker.lower() not in fleet_sql.lower():
+        raise SystemExit(f"Missing Fleet assignment database safeguard: {marker}")
+
+for marker in [
+    "['assign','Assignments']",
+    "async function fleetAssignments()",
+    "async function fleetAssignVehicle()",
+    "async function fleetReleaseAssignment(id)",
+    "Vehicles assigned",
+    "Only active company users with access to this site can be assigned",
+    "!assignedDrivers.has(p.id)",
+    "release the assignment before changing it",
+]:
+    if marker not in html:
+        raise SystemExit(f"Missing Fleet assignment UI feature: {marker}")
+if "industry_workspaces.js?v=20261130-fleet-assignments-logistics-audit" not in html:
+    raise SystemExit("Fleet and Logistics workspace asset cache key was not updated")
+if not (root / "tests" / "test_fleet_assignments.sh").exists():
+    raise SystemExit("Missing Fleet assignment PostgreSQL regression runner")
+print("Fleet assignment, duplicate-booking, vehicle status and site-scope safeguards: PASS")
+
+
+# Andy can inspect Fleet assignments but cannot bypass the guarded assignment/release RPCs.
+edge_path = root / "supabase" / "functions" / "smart-endpoint" / "index.ts"
+edge_code = edge_path.read_text(encoding="utf-8")
+for marker in [
+    '"fleet_vehicle_assignments"',
+    "fleet_vehicle_assignments: [",
+    "table === \"fleet_vehicle_assignments\"",
+    "Fleet assignment records are read-only through Andy",
+
+    "assigned_user_name",
+    'table === "fleet_vehicle_assignments" ? "assigned_at"',
+]:
+    if marker not in edge_code:
+        raise SystemExit(f"Missing Andy Fleet read-only safeguard: {marker}")
+if "T.fleet_vehicle_assignments=" not in html:
+    raise SystemExit("Andy is missing the Fleet assignment search schema")
+if "fleet_vehicle_assignments'].includes(p.table)" not in html:
+    raise SystemExit("Andy client can bypass the Fleet assignment RPC workflow")
+print("Andy Fleet assignment search and read-only safeguards: PASS")

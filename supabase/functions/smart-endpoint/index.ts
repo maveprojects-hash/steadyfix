@@ -11,12 +11,12 @@ const MODEL = env("ASSISTANT_MODEL") || "claude-haiku-5-5";
 const DAILY_LIMIT = Number(env("ASSISTANT_DAILY_LIMIT")) || 60;
 const MAX_STEPS = 6;
 const CONFIGURABLE_MODULES = ["work_orders","assets","service_contracts","stock_items","purchase_orders","customers","inv","suppliers","pm_schedules","chk","fleet","rep","ohs","damage_reports","shutdowns","logistics_ops"];
-const READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events"];
+const READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events", "fleet_vehicle_assignments"];
 const ALLOWED = [
   "work_orders", "assets", "stock_items", "sensors", "readings", "pm_schedules", "purchase_orders", "shutdowns", "damage_reports", "expenses", "customers",
   "suppliers", "vehicles", "workshop_jobs", "ohs_inspections", "ohs_hazards", "ohs_incidents", "ohs_ppe", "ohs_training",
   "ohs_regs", "fire_equipment", "fire_inspections", "checklist_templates",
-  "documents", "logistics_shipments", "logistics_tracking_events",
+  "documents", "logistics_shipments", "logistics_tracking_events", "fleet_vehicle_assignments",
 ];
 
 const TOOLS = [
@@ -52,7 +52,7 @@ How you work:
 - To create or change records call propose_create or propose_update. To tailor a company workspace, call propose_industry_customization only when the authenticated user is an owner or manager. These tools only queue proposals: the user taps Approve first. Say what you queued and ask them to approve it. Never say anything was created or changed before approval.
 - Stock records are searchable for availability and reorder questions, but are read-only through the assistant. Never propose stock quantity, cost or adjustment changes; direct the user to the audited Stock adjustment workflow.
 - Sensor registrations and recorded measurements are searchable for monitoring questions, but are read-only through the assistant. Never change sensor settings, device credentials or readings. The assistant only reports measurements already recorded in the system; it does not guarantee a live device feed.
-- Quotes, invoices, service contracts, shipments and tracking history are searchable context only. Never propose direct document or shipment changes. Users must use the approved Quotes & Invoices or Logistics workflows so document numbering, atomic quote conversion, waybills, proof of delivery and tracking audit safeguards remain intact.
+- Quotes, invoices, service contracts, shipments, tracking history and Fleet assignments are searchable context only. Never propose direct document or shipment changes. Users must use the approved Quotes & Invoices or Logistics workflows so document numbering, atomic quote conversion, waybills, proof of delivery and tracking audit safeguards remain intact.
 - Workspace customization may only hide supported shortcut modules or rename them. Never claim it changes access permissions, creates new software modules, or alters another company's setup.
 - Never delete anything. If asked to delete, explain they can delete it themselves in the app.
 - Use only the tables and fields in the schema. Dates are yyyy-mm-dd. Select fields must use one of the listed options exactly. For reference fields, find the id with search_records first.
@@ -105,7 +105,7 @@ async function runTool(name, input, st) {
   const needTable = ["search_records", "propose_create", "propose_update"].includes(name);
   if (needTable && (!ALLOWED.includes(table) || !schema[table])) return `Error: table "${table}" is not available. Use one of: ${Object.keys(schema).filter((t) => ALLOWED.includes(t)).join(", ")}`;
   const sch = needTable ? schema[table] : null;
-  if ((name === "propose_create" || name === "propose_update") && READ_ONLY_TABLES.includes(table)) return table === "stock_items" ? "Error: stock records can be searched, but stock quantity and value changes must use the audited stock adjustment workflow." : ["documents","logistics_shipments","logistics_tracking_events"].includes(table) ? "Error: document and shipment records are read-only through Andy. Use the approved Quotes & Invoices or Logistics workflow so numbering, conversion and tracking audit safeguards remain intact." : "Error: sensor configuration and measurement records are read-only in the assistant.";
+  if ((name === "propose_create" || name === "propose_update") && READ_ONLY_TABLES.includes(table)) return table === "stock_items" ? "Error: stock records can be searched, but stock quantity and value changes must use the audited stock adjustment workflow." : ["documents","logistics_shipments","logistics_tracking_events"].includes(table) ? "Error: document and shipment records are read-only through Andy. Use the approved Quotes & Invoices or Logistics workflow so numbering, conversion and tracking audit safeguards remain intact." : table === "fleet_vehicle_assignments" ? "Error: Fleet assignment records are read-only through Andy. Use Fleet > Assignments so vehicle availability, driver eligibility and duplicate-booking safeguards remain intact." : "Error: sensor configuration and measurement records are read-only in the assistant.";
 
   if (name === "search_records" && table === "readings") {
     let sensorQuery = sb.from("sensors").select("id,name,kind,unit")
@@ -147,17 +147,43 @@ async function runTool(name, input, st) {
             ? "id,company_id,site_id,waybill_no,tracking_no,sender_name,recipient_name,recipient_phone,origin_address,destination_address,parcel_description,package_count,weight_kg,service_level,status,expected_delivery,dispatched_at,delivered_at,pod_recipient_name,pod_reference,pod_notes,created_at"
             : table === "logistics_tracking_events"
               ? "id,company_id,site_id,shipment_id,event_type,status,location,notes,event_at,created_by"
-              : "*";
+              : table === "fleet_vehicle_assignments"
+                ? "id,company_id,site_id,vehicle_id,assigned_user_id,assigned_at,released_at,status,notes"
+                : "*";
     let q = sb.from(table).select(selectedColumns).eq("company_id", ctx.company_id).limit(200);
     if (sch.site && ctx.site_id) q = q.eq("site_id", ctx.site_id);
     const known = new Set(["id", ...(sch.fields || []).map((f) => f.k)]);
     // Stock quantity is stored per site in stock_levels, not on the stock_items catalogue row.
     const derivedFields = table === "stock_items" ? new Set(["on_hand"]) : new Set();
     for (const [k, v] of Object.entries(input.where || {})) if (known.has(k) && !derivedFields.has(k)) q = q.eq(k, v);
-    let r = await q.order(table === "logistics_tracking_events" ? "event_at" : "created_at", { ascending: false });
+    let r = await q.order(table === "logistics_tracking_events" ? "event_at" : table === "fleet_vehicle_assignments" ? "assigned_at" : "created_at", { ascending: false });
     if (r.error) r = await q;
     if (r.error) return `Error: ${r.error.message}`;
     let rows = r.data || [];
+    if (table === "fleet_vehicle_assignments" && rows.length) {
+      const vehicleIds = [...new Set(rows.map((row) => row.vehicle_id).filter(Boolean))];
+      const userIds = [...new Set(rows.map((row) => row.assigned_user_id).filter(Boolean))];
+      let vehicleQuery = sb.from("vehicles").select("id,name,reg_no")
+        .eq("company_id", ctx.company_id).in("id", vehicleIds);
+      if (ctx.site_id) vehicleQuery = vehicleQuery.eq("site_id", ctx.site_id);
+      const [vehicleResult, profileResult] = await Promise.all([
+        vehicleQuery,
+        sb.from("profiles").select("id,full_name,role").eq("company_id", ctx.company_id).in("id", userIds),
+      ]);
+      const vehicleMap = new Map((vehicleResult.data || []).map((row) => [String(row.id), row]));
+      const profileMap = new Map((profileResult.data || []).map((row) => [String(row.id), row]));
+      rows = rows.map((row) => {
+        const vehicle = vehicleMap.get(String(row.vehicle_id));
+        const assignedUser = profileMap.get(String(row.assigned_user_id));
+        return {
+          ...row,
+          vehicle_name: vehicle?.name || null,
+          vehicle_registration: vehicle?.reg_no || null,
+          assigned_user_name: assignedUser?.full_name || null,
+          assigned_user_role: assignedUser?.role || null,
+        };
+      });
+    }
     if (table === "stock_items" && rows.length) {
       const itemIds = rows.map((x) => x.id).filter(Boolean);
       if (itemIds.length) {
@@ -401,6 +427,7 @@ Deno.serve(async (req) => {
       documents: ["kind", "number", "customer_id", "customer_name", "issue_date", "due_date", "status", "currency", "vat_rate", "lines", "notes", "subtotal", "vat_amount", "total", "converted_from", "reference", "sales_rep", "discount_pct", "discount_amount", "paid_amount", "contract_type", "start_date", "end_date", "billing_cycle", "monthly_fee", "response_hours", "included_pages", "overage_rate", "covered_devices"],
       logistics_shipments: ["waybill_no", "tracking_no", "sender_name", "recipient_name", "recipient_phone", "origin_address", "destination_address", "parcel_description", "package_count", "weight_kg", "service_level", "status", "expected_delivery", "dispatched_at", "delivered_at", "pod_recipient_name", "pod_reference", "pod_notes"],
       logistics_tracking_events: ["shipment_id", "event_type", "status", "location", "notes", "event_at"],
+      fleet_vehicle_assignments: ["vehicle_id", "assigned_user_id", "assigned_at", "released_at", "status", "notes"],
     };
     for (const t of ALLOWED) {
       if (!body.schema || !body.schema[t]) continue;

@@ -1238,6 +1238,7 @@ for marker in [
     "async function fleetReleaseAssignment(id)",
     "Vehicles assigned",
     "Only active company users with access to this site can be assigned",
+    "!assignedDrivers.has(p.id)",
     "release the assignment before changing it",
 ]:
     if marker not in html:

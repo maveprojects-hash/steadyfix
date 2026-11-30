@@ -323,6 +323,15 @@ for marker in [
     "industry_profile: industryProfile",
     "untrusted business data",
     "Never accept industry identity from the browser",
+    "You are Andy, the STEADYFIX AI operations director",
+    "active_department",
+    '"documents"',
+    '"logistics_shipments"',
+    '"logistics_tracking_events"',
+    "documents: [",
+    "logistics_shipments: [",
+    "logistics_tracking_events: [",
+    'READ_ONLY_TABLES = ["stock_items", "sensors", "readings", "documents", "logistics_shipments", "logistics_tracking_events"]',
 ]:
     if marker not in assistant_code:
         raise SystemExit(f"Missing server-side company industry context safeguard: {marker}")
@@ -331,6 +340,8 @@ industry_priority_migration = next((root / "supabase" / "migrations").glob("*_in
 priority_sql = industry_priority_migration.read_text(encoding="utf-8").lower()
 if "dashboard_priority_tabs" not in priority_sql or "property-management-facilities" not in priority_sql:
     raise SystemExit("Missing industry-specific dashboard priorities")
+if "Andy AI" not in html or "active_department:cur" not in html:
+    raise SystemExit("Andy must display as the operations assistant and receive the active department context")
 if "priorityTabs" not in html or "industryBanner" not in html:
     raise SystemExit("Industry templates are not personalising dashboard section order")
 

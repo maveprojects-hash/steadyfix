@@ -2,22 +2,18 @@
 begin;
 
 -- No anonymous access to operational Logistics records. Shipment deletion is not an application capability.
-revoke all on table public.logistics_shipments from public, anon;
-revoke delete on table public.logistics_shipments from authenticated;
-grant select, insert, update on table public.logistics_shipments to authenticated;
+revoke all on table public.logistics_shipments from public, anon, authenticated, service_role;
+grant select, insert, update on table public.logistics_shipments to authenticated, service_role;
 drop policy if exists logistics_shipments_delete on public.logistics_shipments;
 
 -- Tracking and receiver signoff records are append-only. Keep read/insert for authenticated scans and
 -- service-side lifecycle events, but remove UPDATE/DELETE/TRUNCATE from every API role.
-revoke all on table public.logistics_tracking_events from public, anon;
-revoke update, delete, truncate on table public.logistics_tracking_events from authenticated, service_role;
-grant select, insert on table public.logistics_tracking_events to authenticated;
-grant select, insert on table public.logistics_tracking_events to service_role;
+revoke all on table public.logistics_tracking_events from public, anon, authenticated, service_role;
+grant select, insert on table public.logistics_tracking_events to authenticated, service_role;
 drop policy if exists logistics_tracking_events_update on public.logistics_tracking_events;
 drop policy if exists logistics_tracking_events_delete on public.logistics_tracking_events;
 
-revoke all on table public.logistics_pod_signoffs from public, anon;
-revoke insert, update, delete, truncate on table public.logistics_pod_signoffs from authenticated, service_role;
+revoke all on table public.logistics_pod_signoffs from public, anon, authenticated, service_role;
 grant select on table public.logistics_pod_signoffs to authenticated, service_role;
 drop policy if exists logistics_pod_signoffs_update on public.logistics_pod_signoffs;
 drop policy if exists logistics_pod_signoffs_delete on public.logistics_pod_signoffs;

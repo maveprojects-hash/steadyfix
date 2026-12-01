@@ -1227,7 +1227,7 @@ for marker in [
     "physical_address:g('dc_new_physical')",
     'onclick="addDocClient()"',
     "async function recordInvoicePayment(id)",
-    "paid_amount:next,status",
+    "sb.rpc('record_invoice_payment'",
     'name="cs_quote_layout"',
     'name="cs_invoice_layout"',
     "CS.invoice_layout",
@@ -1243,6 +1243,14 @@ layout_sql = layout_migration.read_text(encoding="utf-8")
 for marker in ["quote_layout", "invoice_layout", "classic", "modern", "minimal", "bold"]:
     if marker not in layout_sql:
         raise SystemExit("Missing document layout schema setting: " + marker)
+payment_migration = root / "supabase" / "migrations" / "20261201160000_record_invoice_payment_rpc.sql"
+if not payment_migration.exists():
+    raise SystemExit("Missing atomic invoice payment RPC migration")
+payment_sql = payment_migration.read_text(encoding="utf-8").lower()
+for marker in ["record_invoice_payment", "for update", "auth_company()", "auth_site_ok", "payment exceeds the outstanding invoice balance", "revoke all on function", "to authenticated"]:
+    if marker.lower() not in payment_sql:
+        raise SystemExit("Missing atomic payment database safeguard: " + marker)
+
 print("Client quick-add, partial invoice payments and separate quote/invoice layouts: PASS")
 
 print("Quotes & invoices tenant, validation, atomic conversion and PDF safeguards: PASS")

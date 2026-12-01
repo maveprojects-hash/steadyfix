@@ -106,6 +106,11 @@ async function previewMetrics(page, doc, layout) {
         const rect = card.getBoundingClientRect();
         return { width: rect.width, top: rect.top, clientWidth: card.clientWidth, scrollWidth: card.scrollWidth };
       }),
+      detailLabels: Array.from(paper?.querySelector('.dx-party-grid .dxm')?.querySelectorAll('tr td:first-child') || []).map(cell => ({
+        text: cell.innerText,
+        height: cell.getBoundingClientRect().height,
+        lineHeight: parseFloat(getComputedStyle(cell).lineHeight),
+      })),
       text: paper?.innerText || '',
     };
   });
@@ -135,6 +140,8 @@ test('quote and invoice previews remain readable at phone and desktop widths in 
         expect(mobile.partyCards.every(card => card.scrollWidth <= card.clientWidth + 2)).toBeTruthy();
         expect(mobile.partyCards[1].top).toBeGreaterThan(mobile.partyCards[0].top + 30);
         expect(mobile.partyCards[2].top).toBeGreaterThan(mobile.partyCards[1].top + 30);
+        expect(mobile.detailLabels.length).toBeGreaterThan(0);
+        expect(mobile.detailLabels.every(label => label.height <= label.lineHeight + 1)).toBeTruthy();
       }
 
       await fs.mkdir(path.join(root, 'test-results'), { recursive: true });
@@ -163,6 +170,8 @@ test('quote and invoice previews remain readable at phone and desktop widths in 
         expect(desktop.partyCards.every(card => card.width > 160)).toBeTruthy();
         const partyTops = desktop.partyCards.map(card => card.top);
         expect(Math.max(...partyTops) - Math.min(...partyTops)).toBeLessThan(10);
+        expect(desktop.detailLabels.length).toBeGreaterThan(0);
+        expect(desktop.detailLabels.every(label => label.height <= label.lineHeight + 1)).toBeTruthy();
       }
       await page.screenshot({
         path: path.join(root, 'test-results', `${kind}-preview-${layout}-desktop.png`),

@@ -275,3 +275,65 @@ test('PDF download and native file-share handoff contain a rendered non-blank pa
   expect(shared.files[0].type).toBe('application/pdf');
   expect(shared.files[0].size).toBeGreaterThan(1500);
 });
+
+
+test('Andy stays beside Industry Quick Access in the sticky header on phone and desktop while scrolling', async ({ page }) => {
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1365, height: 900 }]) {
+    await loadHarness(page, viewport);
+    await page.evaluate(() => {
+      const button = document.createElement('button');
+      button.id = 'aib';
+      button.className = 'sf-ai-floating';
+      button.type = 'button';
+      button.textContent = '✨ Andy AI';
+      button.setAttribute('aria-label', 'Open Andy AI operations assistant');
+      document.querySelector('#industryQuickAccessBtn')?.parentElement?.insertAdjacentElement('afterend', button);
+      const panel = document.createElement('div');
+      panel.id = 'ai';
+      panel.textContent = 'Andy assistant panel';
+      document.body.appendChild(panel);
+      const spacer = document.createElement('div');
+      spacer.style.height = '1800px';
+      document.querySelector('main')?.appendChild(spacer);
+    });
+
+    const before = await page.evaluate(() => {
+      const header = document.querySelector('header');
+      const quickAccess = document.querySelector('#industryQuickAccessBtn')?.parentElement;
+      const andy = document.querySelector('#aib');
+      const rect = andy?.getBoundingClientRect();
+      return {
+        sticky: getComputedStyle(header).position,
+        directlyAfterQuickAccess: quickAccess?.nextElementSibling === andy,
+        visible: !!rect && rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.right <= innerWidth,
+        headerTop: header?.getBoundingClientRect().top,
+        andyText: andy?.textContent,
+      };
+    });
+    expect(before.sticky).toBe('sticky');
+    expect(before.directlyAfterQuickAccess).toBeTruthy();
+    expect(before.visible).toBeTruthy();
+    expect(before.andyText).toContain('Andy');
+
+    await page.evaluate(() => window.scrollTo(0, 1100));
+    const after = await page.evaluate(() => {
+      const header = document.querySelector('header');
+      const andy = document.querySelector('#aib');
+      const rect = andy?.getBoundingClientRect();
+      return {
+        headerTop: header?.getBoundingClientRect().top,
+        andyTop: rect?.top,
+        andyBottom: rect?.bottom,
+        visible: !!rect && rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.right <= innerWidth,
+        panelZ: Number.parseInt(getComputedStyle(document.querySelector('#ai')).zIndex || '0', 10),
+        headerZ: Number.parseInt(getComputedStyle(header).zIndex || '0', 10),
+      };
+    });
+    expect(after.headerTop).toBeGreaterThanOrEqual(-1);
+    expect(after.headerTop).toBeLessThanOrEqual(1);
+    expect(after.visible).toBeTruthy();
+    expect(after.andyTop).toBeGreaterThanOrEqual(-1);
+    expect(after.andyBottom).toBeLessThanOrEqual(viewport.height);
+    expect(after.panelZ).toBeGreaterThan(after.headerZ);
+  }
+});

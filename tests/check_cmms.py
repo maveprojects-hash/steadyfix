@@ -238,20 +238,17 @@ for marker in [
     if marker.lower() not in comm_sql:
         raise SystemExit(f"Missing communication database safeguard: {marker}")
 
-# Layout regression guards: assistant access stays centred and company home remains responsive.
+# Layout regression guards: Andy stays in the sticky top utility header beside Industry Quick Access.
 for marker in [
-    "left:50%;right:auto",
-    "bottom:calc(16px + env(safe-area-inset-bottom,0px))",
-    "transform:translateX(-50%)",
-    "body>#aib.sf-ai-floating",
-    "z-index:2147483000!important",
-    "position:fixed!important",
-    "bottom:calc(16px + env(safe-area-inset-bottom,0px))!important",
+    "header{position:sticky!important;top:0!important",
+    "header>#aib.sf-ai-floating",
+    "position:relative!important;inset:auto!important",
     "b.className='sf-ai-floating'",
-    "document.body.appendChild(b)",
+    "$('industryQuickAccessBtn')?.parentElement?.insertAdjacentElement('afterend',b)",
+    "z-index:1001!important",
 ]:
     if marker not in html:
-        raise SystemExit(f"Missing fixed assistant positioning: {marker}")
+        raise SystemExit(f"Missing persistent header assistant positioning: {marker}")
 
 login_html = (root / "maintdesk_login.html").read_text(encoding="utf-8")
 for marker in [

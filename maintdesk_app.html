@@ -1134,7 +1134,7 @@ function logoClear(){LOGO_NEW=null;$('lg_prev').innerHTML='<div class="note">Log
 const ITABS=[['invoice','Invoices'],['quote','Quotes'],['cust','Customers'],['acct','Accounting']];
 const itabs=()=>`<div class="tabs noprint">${ITABS.map(([k,l])=>`<button class="${k==IT?'on':''}" onclick="IT='${k}';INVF={st:'all',q:''};draw()">${l}</button>`).join('')}</div>`;
 const dstat=d=>{if(d.kind!='invoice')return d.status;const total=+d.total||0,paid=+d.paid_amount||0;if(total>0&&paid>=total)return'paid';if(paid>0)return'partial';const st=['paid','partial'].includes(d.status)?'sent':d.status;if(st=='sent'&&d.due_date&&d.due_date<today)return'overdue';return st};
-const dchip=s=>({draft:chip('x','Draft'),sent:chip('on_hold','Sent'),paid:chip('done','Paid'),overdue:chip('overdue','Overdue'),accepted:chip('done','Accepted'),declined:chip('cancelled','Declined'),cancelled:chip('cancelled','Cancelled')})[s]||chip('x',cap(s));
+const dchip=s=>({draft:chip('x','Draft'),sent:chip('on_hold','Outstanding'),partial:chip('on_hold','Part paid'),paid:chip('done','Paid'),overdue:chip('overdue','Overdue'),accepted:chip('done','Accepted'),declined:chip('cancelled','Declined'),cancelled:chip('cancelled','Cancelled')})[s]||chip('x',cap(s));
 async function inv(){
  if(ED)return invEditor();
  if(IT=='cust'){const h=await mod('customers');return h.replace(/<h2>[^<]*<\/h2>/,'<h2>Invoicing</h2>'+itabs())}
@@ -1150,8 +1150,8 @@ async function docList(kind){
  CUST=cu.data||[];const all=(r.data||[]).map(d=>({...d,st:dstat(d)}));DOCS=all;
  const qq=(INVF.q||'').toLowerCase();let D=all.filter(d=>(INVF.st=='all'||d.st==INVF.st)&&(!qq||(d.number+' '+(d.customer_name||'')).toLowerCase().includes(qq)));
  const sm=f=>D.filter(f).reduce((a,d)=>a+ +d.total,0),inv_=kind=='invoice';
- const tiles=inv_?`<div class="g"><div class="k"><b>${M2(sm(d=>!['draft','cancelled'].includes(d.st)))}</b><span>Invoiced</span></div><div class="k"><b>${M2(sm(d=>d.st=='paid'))}</b><span>Paid</span></div><div class="k"><b>${M2(D.filter(d=>['sent','overdue'].includes(d.st)).reduce((a,d)=>a+ +d.total-(+d.paid_amount||0),0))}</b><span>Unpaid</span></div><div class="k"><b class="${D.some(d=>d.st=='overdue')?'bad':''}">${D.filter(d=>d.st=='overdue').length}</b><span>Overdue</span></div></div>`:`<div class="g"><div class="k"><b>${M2(sm(d=>d.st!='draft'))}</b><span>Quoted</span></div><div class="k"><b>${M2(sm(d=>d.st=='accepted'))}</b><span>Accepted</span></div><div class="k"><b>${M2(sm(d=>d.st=='sent'))}</b><span>Waiting for an answer</span></div></div>`;
- const sts=inv_?['all','draft','sent','overdue','paid','cancelled']:['all','draft','sent','accepted','declined'];
+ const tiles=inv_?`<div class="g"><div class="k"><b>${M2(sm(d=>!['draft','cancelled'].includes(d.st)))}</b><span>Invoiced</span></div><div class="k"><b>${M2(sm(d=>d.st=='paid'))}</b><span>Paid</span></div><div class="k"><b>${M2(D.filter(d=>['sent','overdue','partial'].includes(d.st)).reduce((a,d)=>a+ +d.total-(+d.paid_amount||0),0))}</b><span>Outstanding</span></div><div class="k"><b class="${D.some(d=>d.st=='overdue')?'bad':''}">${D.filter(d=>d.st=='overdue').length}</b><span>Overdue</span></div></div>`:`<div class="g"><div class="k"><b>${M2(sm(d=>d.st!='draft'))}</b><span>Quoted</span></div><div class="k"><b>${M2(sm(d=>d.st=='accepted'))}</b><span>Accepted</span></div><div class="k"><b>${M2(sm(d=>d.st=='sent'))}</b><span>Waiting for an answer</span></div></div>`;
+ const sts=inv_?['all','draft','sent','partial','overdue','paid','cancelled']:['all','draft','sent','accepted','declined'];
  const btn=(l,f)=>`<button onclick="${f}">${l}</button>`;
  const cards=D.map(d=>{const a=[];if(d.st=='draft')a.push(btn('Mark sent',`setDoc('${d.id}','sent')`));
   if(inv_&&['sent','overdue','partial'].includes(d.st)){a.push(btn('Record payment',`recordInvoicePayment('${d.id}')`));a.push(btn('Mark paid',`setDoc('${d.id}','paid')`))}

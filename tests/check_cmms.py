@@ -241,7 +241,7 @@ for marker in [
 # Layout regression guards: Andy stays in the sticky top utility header beside Industry Quick Access.
 for marker in [
     "header{position:sticky!important;top:0!important",
-    "body>#aib.sf-ai-floating",
+    "header>#aib.sf-ai-floating",
     "position:relative!important;inset:auto!important",
     "b.className='sf-ai-floating'",
     "$('industryQuickAccessBtn')?.parentElement?.insertAdjacentElement('afterend',b)",

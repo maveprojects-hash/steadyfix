@@ -1219,6 +1219,32 @@ for marker in [
 ]:
     if marker not in html:
         raise SystemExit("Quotes & invoices release guard missing: " + marker)
+# Client creation, payment recording and independent document templates.
+for marker in [
+    "function addDocClient()",
+    "async function saveDocClient()",
+    "sb.from('customers').insert(row).select('*').single()",
+    "physical_address:g('dc_new_physical')",
+    'onclick="addDocClient()"',
+    "async function recordInvoicePayment(id)",
+    "paid_amount:next,status",
+    'name="cs_quote_layout"',
+    'name="cs_invoice_layout"',
+    "CS.invoice_layout",
+    "CS.quote_layout",
+]:
+    if marker not in html:
+        raise SystemExit("Missing Quotes & Invoices workflow: " + marker)
+
+layout_migration = root / "supabase" / "migrations" / "20261201150000_separate_quote_invoice_layout_preferences.sql"
+if not layout_migration.exists():
+    raise SystemExit("Missing separate quote/invoice layout preferences migration")
+layout_sql = layout_migration.read_text(encoding="utf-8")
+for marker in ["quote_layout", "invoice_layout", "classic", "modern", "minimal", "bold"]:
+    if marker not in layout_sql:
+        raise SystemExit("Missing document layout schema setting: " + marker)
+print("Client quick-add, partial invoice payments and separate quote/invoice layouts: PASS")
+
 print("Quotes & invoices tenant, validation, atomic conversion and PDF safeguards: PASS")
 
 

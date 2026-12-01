@@ -18,7 +18,7 @@ begin
   if v_user is null or v_company is null then
     raise exception 'Authentication required';
   end if;
-  if p_amount is null or p_amount <= 0 then
+  if p_amount is null or round(p_amount, 2) <= 0 then
     raise exception 'Payment amount must be greater than zero';
   end if;
 

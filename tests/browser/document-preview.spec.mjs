@@ -174,6 +174,7 @@ test('quote and invoice previews remain readable at phone and desktop widths in 
 
 test('PDF download and mocked Web Share API handoff contain a rendered non-blank page', async ({ page }) => {
   await loadHarness(page, { width: 390, height: 844 });
+  await fs.mkdir(path.join(root, 'test-results'), { recursive: true });
   await page.route('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js', route => route.fulfill({
     path: path.join(root, 'node_modules/html2pdf.js/dist/html2pdf.bundle.min.js'),
     contentType: 'application/javascript',
@@ -265,6 +266,7 @@ test('PDF download and mocked Web Share API handoff contain a rendered non-blank
   }, base64);
 
   const legacyRendered = await inspectPdf(legacyPdf.base64);
+  expect(legacyRendered.pageImages).toHaveLength(1);
   await fs.writeFile(path.join(root, 'test-results', 'legacy-blank-pdf-page.png'), Buffer.from(legacyRendered.pageImages[0], 'base64'));
   console.log('LEGACY_PDF_RENDER_EVIDENCE', JSON.stringify({ size: legacyPdf.size, ...legacyRendered, pageImages: undefined }));
   expect(
@@ -273,6 +275,7 @@ test('PDF download and mocked Web Share API handoff contain a rendered non-blank
   ).toBeTruthy();
 
   const emailRendered = await inspectPdf(emailPdf.base64);
+  expect(emailRendered.pageImages).toHaveLength(1);
   await fs.writeFile(path.join(root, 'test-results', 'invoice-pdf-email-page.png'), Buffer.from(emailRendered.pageImages[0], 'base64'));
   console.log('EMAIL_PDF_RENDER_EVIDENCE', JSON.stringify({ ...emailRendered, pageImages: undefined }));
   expect(emailRendered.parseError).toBeUndefined();

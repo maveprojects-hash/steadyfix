@@ -102,6 +102,10 @@ async function previewMetrics(page, doc, layout) {
         display: getComputedStyle(row).display,
         labels: Array.from(row.querySelectorAll('td')).map(cell => cell.dataset.label),
       })),
+      partyCards: Array.from(paper?.querySelector('.dx-party-grid')?.children || []).map(card => {
+        const rect = card.getBoundingClientRect();
+        return { width: rect.width, top: rect.top, clientWidth: card.clientWidth, scrollWidth: card.scrollWidth };
+      }),
       text: paper?.innerText || '',
     };
   });
@@ -124,6 +128,13 @@ test('quote and invoice previews remain readable at phone and desktop widths in 
       expect(mobile.itemRows).toHaveLength(doc.lines.length);
       expect(mobile.itemRows.every(row => row.display === 'grid')).toBeTruthy();
       expect(mobile.itemRows[0].labels.some(label => /^(qty|quantity)$/i.test(label))).toBeTruthy();
+      if (layout !== 'classic') {
+        expect(mobile.partyCards).toHaveLength(3);
+        expect(mobile.partyCards.every(card => card.width >= mobile.paperWidth * 0.82)).toBeTruthy();
+        expect(mobile.partyCards.every(card => card.scrollWidth <= card.clientWidth + 2)).toBeTruthy();
+        expect(mobile.partyCards[1].top).toBeGreaterThan(mobile.partyCards[0].top + 30);
+        expect(mobile.partyCards[2].top).toBeGreaterThan(mobile.partyCards[1].top + 30);
+      }
 
       if (kind === 'invoice' && layout === 'classic') {
         await fs.mkdir(path.join(root, 'test-results'), { recursive: true });
@@ -155,6 +166,12 @@ test('quote and invoice previews remain readable at phone and desktop widths in 
       expect(desktop.contentScrollWidth).toBeLessThanOrEqual(desktop.contentWidth + 2);
       expect(desktop.overlayScrollWidth).toBeLessThanOrEqual(desktop.viewport + 2);
       expect(desktop.itemRows).toHaveLength(doc.lines.length);
+      if (layout !== 'classic') {
+        expect(desktop.partyCards).toHaveLength(3);
+        expect(desktop.partyCards.every(card => card.width > 160)).toBeTruthy();
+        const partyTops = desktop.partyCards.map(card => card.top);
+        expect(Math.max(...partyTops) - Math.min(...partyTops)).toBeLessThan(10);
+      }
       if (kind === 'invoice' && layout === 'classic') {
         await page.screenshot({ path: path.join(root, 'test-results', 'invoice-preview-desktop.png'), fullPage: true });
       }

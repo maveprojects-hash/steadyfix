@@ -121,6 +121,7 @@ test('quote and invoice previews remain readable at phone and desktop widths in 
       expect(mobile.text).toContain(doc.number);
       expect(mobile.text).toContain(customer.name);
       expect(mobile.text).toContain(company.label);
+      for (const line of doc.lines) expect(mobile.text).toContain(line.d);
       expect(mobile.paperWidth).toBeGreaterThan(300);
       expect(mobile.paperScrollWidth).toBeLessThanOrEqual(mobile.paperWidth + 2);
       expect(mobile.contentScrollWidth).toBeLessThanOrEqual(mobile.contentWidth + 2);
@@ -136,20 +137,11 @@ test('quote and invoice previews remain readable at phone and desktop widths in 
         expect(mobile.partyCards[2].top).toBeGreaterThan(mobile.partyCards[1].top + 30);
       }
 
-      if (kind === 'invoice' && layout === 'classic') {
-        await fs.mkdir(path.join(root, 'test-results'), { recursive: true });
-        await page.screenshot({
-          path: path.join(root, 'test-results', 'invoice-preview-mobile.png'),
-          fullPage: true,
-        });
-      }
-      if (kind === 'quote' && layout === 'modern') {
-        await fs.mkdir(path.join(root, 'test-results'), { recursive: true });
-        await page.screenshot({
-          path: path.join(root, 'test-results', 'quote-preview-mobile.png'),
-          fullPage: true,
-        });
-      }
+      await fs.mkdir(path.join(root, 'test-results'), { recursive: true });
+      await page.screenshot({
+        path: path.join(root, 'test-results', `${kind}-preview-${layout}-mobile.png`),
+        fullPage: true,
+      });
     }
   }
 
@@ -172,12 +164,10 @@ test('quote and invoice previews remain readable at phone and desktop widths in 
         const partyTops = desktop.partyCards.map(card => card.top);
         expect(Math.max(...partyTops) - Math.min(...partyTops)).toBeLessThan(10);
       }
-      if (kind === 'invoice' && layout === 'classic') {
-        await page.screenshot({ path: path.join(root, 'test-results', 'invoice-preview-desktop.png'), fullPage: true });
-      }
-      if (kind === 'quote' && layout === 'modern') {
-        await page.screenshot({ path: path.join(root, 'test-results', 'quote-preview-desktop.png'), fullPage: true });
-      }
+      await page.screenshot({
+        path: path.join(root, 'test-results', `${kind}-preview-${layout}-desktop.png`),
+        fullPage: true,
+      });
     }
   }
 });
@@ -247,6 +237,7 @@ test('PDF download and mocked Web Share API handoff contain a rendered non-blank
       for (let i = 0; i < raw.length; i++) data[i] = raw.charCodeAt(i);
       const pdf = await window.pdfjsLib.getDocument({ data }).promise;
       const metrics = [];
+      const pageImages = [];
       for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
         const pdfPage = await pdf.getPage(pageNumber);
         const viewport = pdfPage.getViewport({ scale: 1 });
@@ -265,22 +256,25 @@ test('PDF download and mocked Web Share API handoff contain a rendered non-blank
           height: viewport.height,
           nonWhiteRatio: nonWhite / (canvas.width * canvas.height),
         });
+        if (pageNumber === 1) pageImages.push(canvas.toDataURL('image/png').split(',')[1]);
       }
-      return { pages: pdf.numPages, metrics };
+      return { pages: pdf.numPages, metrics, pageImages };
     } catch (error) {
       return { parseError: String(error) };
     }
   }, base64);
 
   const legacyRendered = await inspectPdf(legacyPdf.base64);
-  console.log('LEGACY_PDF_RENDER_EVIDENCE', JSON.stringify({ size: legacyPdf.size, ...legacyRendered }));
+  await fs.writeFile(path.join(root, 'test-results', 'legacy-blank-pdf-page.png'), Buffer.from(legacyRendered.pageImages[0], 'base64'));
+  console.log('LEGACY_PDF_RENDER_EVIDENCE', JSON.stringify({ size: legacyPdf.size, ...legacyRendered, pageImages: undefined }));
   expect(
     legacyRendered.parseError || legacyRendered.metrics?.[0]?.nonWhiteRatio <= 0.01,
     'The original off-screen renderer should reproduce its blank/unreadable PDF failure',
   ).toBeTruthy();
 
   const emailRendered = await inspectPdf(emailPdf.base64);
-  console.log('EMAIL_PDF_RENDER_EVIDENCE', JSON.stringify(emailRendered));
+  await fs.writeFile(path.join(root, 'test-results', 'invoice-pdf-email-page.png'), Buffer.from(emailRendered.pageImages[0], 'base64'));
+  console.log('EMAIL_PDF_RENDER_EVIDENCE', JSON.stringify({ ...emailRendered, pageImages: undefined }));
   expect(emailRendered.parseError).toBeUndefined();
   expect(emailRendered.pages).toBeGreaterThanOrEqual(1);
   for (const pageMetric of emailRendered.metrics) {
@@ -308,7 +302,8 @@ test('PDF download and mocked Web Share API handoff contain a rendered non-blank
   expect(pdfBytes.byteLength).toBeGreaterThan(1500);
 
   const rendered = await inspectPdf(pdfBytes.toString('base64'));
-  console.log('PDF_DOWNLOAD_RENDER_EVIDENCE', JSON.stringify(rendered));
+  await fs.writeFile(path.join(root, 'test-results', 'invoice-pdf-download-page.png'), Buffer.from(rendered.pageImages[0], 'base64'));
+  console.log('PDF_DOWNLOAD_RENDER_EVIDENCE', JSON.stringify({ ...rendered, pageImages: undefined }));
   expect(rendered.parseError).toBeUndefined();
   expect(rendered.pages).toBeGreaterThanOrEqual(1);
   expect(rendered.metrics.length).toBe(rendered.pages);
@@ -317,7 +312,7 @@ test('PDF download and mocked Web Share API handoff contain a rendered non-blank
     expect(pageMetric.height).toBeGreaterThan(700);
     expect(pageMetric.nonWhiteRatio).toBeGreaterThan(0.01);
   }
-  await page.screenshot({ path: path.join(root, 'test-results', 'invoice-pdf-render.png'), fullPage: true });
+  expect(rendered.pageImages).toHaveLength(1);
 
   await page.evaluate(() => {
     window.__sfNativeShare = null;

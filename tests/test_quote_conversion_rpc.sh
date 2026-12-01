@@ -75,6 +75,7 @@ OTHER_COMPANY='22222222-2222-4222-8222-222222222222'
 SITE='33333333-3333-4333-8333-333333333333'
 OTHER_SITE='44444444-4444-4444-8444-444444444444'
 USER='55555555-5555-4555-8555-555555555555'
+CUSTOMER='66666666-6666-4666-8666-666666666666'
 Q1='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 Q2='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 Q3='cccccccc-cccc-4ccc-8ccc-cccccccccccc'
@@ -82,13 +83,13 @@ Q4='dddddddd-dddd-4ddd-8ddd-dddddddddddd'
 Q5='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
 
 "${PSQL[@]}" <<SQL
-insert into public.documents(id,company_id,site_id,kind,number,customer_name,status,currency,vat_rate,lines,notes,subtotal,vat_amount,total,reference,sales_rep,discount_pct,discount_amount,paid_amount)
+insert into public.documents(id,company_id,site_id,kind,number,customer_id,customer_name,status,currency,vat_rate,lines,notes,subtotal,vat_amount,total,reference,sales_rep,discount_pct,discount_amount,paid_amount)
 values
- ('$Q1','$COMPANY','$SITE','quote','Q-001','Test customer','draft','ZAR',15,'[{"d":"Preventive maintenance","q":2,"p":50,"x":0}]','Acceptance fixture notes',100,15,115,'REF-001','Test sales rep',5,5,0),
- ('$Q2','$COMPANY','$SITE','quote','Q-002','Test customer','draft','ZAR',15,'[{"d":"Preventive maintenance","q":2,"p":50,"x":0}]','Concurrent fixture notes',100,15,115,'REF-002','Test sales rep',5,5,0),
- ('$Q3','$COMPANY','$SITE','quote','Q-003','Test customer','draft','ZAR',15,'[{"d":"Preventive maintenance","q":2,"p":50,"x":0}]','Conflict fixture notes',100,15,115,'REF-003','Test sales rep',5,5,0),
- ('$Q4','$OTHER_COMPANY','$SITE','quote','Q-004','Other tenant','draft','ZAR',15,'[{"d":"Preventive maintenance","q":2,"p":50,"x":0}]','Other tenant notes',100,15,115,'REF-004','Other sales rep',5,5,0),
- ('$Q5','$COMPANY','$OTHER_SITE','quote','Q-005','Other site','draft','ZAR',15,'[{"d":"Preventive maintenance","q":2,"p":50,"x":0}]','Other site notes',100,15,115,'REF-005','Other sales rep',5,5,0);
+ ('$Q1','$COMPANY','$SITE','quote','Q-001','$CUSTOMER','Test customer','draft','ZAR',15,'[{"d":"Preventive maintenance","q":2,"p":50,"x":0}]','Acceptance fixture notes',100,15,115,'REF-001','Test sales rep',5,5,0),
+ ('$Q2','$COMPANY','$SITE','quote','Q-002','$CUSTOMER','Test customer','draft','ZAR',15,'[{"d":"Preventive maintenance","q":2,"p":50,"x":0}]','Concurrent fixture notes',100,15,115,'REF-002','Test sales rep',5,5,0),
+ ('$Q3','$COMPANY','$SITE','quote','Q-003','$CUSTOMER','Test customer','draft','ZAR',15,'[{"d":"Preventive maintenance","q":2,"p":50,"x":0}]','Conflict fixture notes',100,15,115,'REF-003','Test sales rep',5,5,0),
+ ('$Q4','$OTHER_COMPANY','$SITE','quote','Q-004','$CUSTOMER','Other tenant','draft','ZAR',15,'[{"d":"Preventive maintenance","q":2,"p":50,"x":0}]','Other tenant notes',100,15,115,'REF-004','Other sales rep',5,5,0),
+ ('$Q5','$COMPANY','$OTHER_SITE','quote','Q-005','$CUSTOMER','Other site','draft','ZAR',15,'[{"d":"Preventive maintenance","q":2,"p":50,"x":0}]','Other site notes',100,15,115,'REF-005','Other sales rep',5,5,0);
 SQL
 
 auth_call() {
@@ -126,7 +127,7 @@ if [[ "$count" != "1" || "$status" != "accepted" ]]; then
   exit 1
 fi
 # The invoice must carry the complete quote payload, not merely the quote id.
-payload="$("${PSQL[@]}" -Atc "select (i.customer_name is not distinct from q.customer_name and i.currency is not distinct from q.currency and i.vat_rate is not distinct from q.vat_rate and i.lines is not distinct from q.lines and i.notes is not distinct from q.notes and i.subtotal is not distinct from q.subtotal and i.vat_amount is not distinct from q.vat_amount and i.total is not distinct from q.total and i.reference is not distinct from q.reference and i.sales_rep is not distinct from q.sales_rep and i.discount_pct is not distinct from q.discount_pct and i.discount_amount is not distinct from q.discount_amount) from public.documents i join public.documents q on q.id=i.converted_from where q.id='$Q1' and i.kind='invoice'")"
+payload="$("${PSQL[@]}" -Atc "select (i.customer_id is not distinct from q.customer_id and i.customer_name is not distinct from q.customer_name and i.currency is not distinct from q.currency and i.vat_rate is not distinct from q.vat_rate and i.lines is not distinct from q.lines and i.notes is not distinct from q.notes and i.subtotal is not distinct from q.subtotal and i.vat_amount is not distinct from q.vat_amount and i.total is not distinct from q.total and i.reference is not distinct from q.reference and i.sales_rep is not distinct from q.sales_rep and i.discount_pct is not distinct from q.discount_pct and i.discount_amount is not distinct from q.discount_amount) from public.documents i join public.documents q on q.id=i.converted_from where q.id='$Q1' and i.kind='invoice'")"
 if [[ "$payload" != "t" ]]; then
   echo "Converted invoice did not preserve the complete quote payload: $payload" >&2
   exit 1

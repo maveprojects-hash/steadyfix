@@ -7,5 +7,5 @@ ALTER TABLE public.company_settings
 
 -- Preserve each company's existing document design when introducing separate defaults.
 UPDATE public.company_settings
-SET quote_layout = COALESCE(NULLIF(quote_layout, ''), NULLIF(doc_layout, ''), 'classic'),
-    invoice_layout = COALESCE(NULLIF(invoice_layout, ''), NULLIF(doc_layout, ''), 'classic');
+SET quote_layout = COALESCE(NULLIF(doc_layout, ''), 'classic'),
+    invoice_layout = COALESCE(NULLIF(doc_layout, ''), 'classic');

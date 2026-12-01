@@ -106,11 +106,12 @@ async function previewMetrics(page, doc, layout) {
         const rect = card.getBoundingClientRect();
         return { width: rect.width, top: rect.top, clientWidth: card.clientWidth, scrollWidth: card.scrollWidth };
       }),
-      detailLabels: Array.from(paper?.querySelector('.dx-party-grid .dxm')?.querySelectorAll('tr td:first-child') || []).map(cell => ({
-        text: cell.innerText,
-        height: cell.getBoundingClientRect().height,
-        lineHeight: parseFloat(getComputedStyle(cell).lineHeight),
-      })),
+      detailLabels: Array.from(paper?.querySelector('.dx-party-grid .dxm')?.querySelectorAll('tr td:first-child') || []).map(cell => {
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        const textRects = Array.from(range.getClientRects()).filter(rect => rect.width > 0 && rect.height > 0);
+        return { text: cell.innerText, width: cell.getBoundingClientRect().width, lineCount: textRects.length };
+      }),
       text: paper?.innerText || '',
     };
   });
@@ -141,7 +142,7 @@ test('quote and invoice previews remain readable at phone and desktop widths in 
         expect(mobile.partyCards[1].top).toBeGreaterThan(mobile.partyCards[0].top + 30);
         expect(mobile.partyCards[2].top).toBeGreaterThan(mobile.partyCards[1].top + 30);
         expect(mobile.detailLabels.length).toBeGreaterThan(0);
-        expect(mobile.detailLabels.every(label => label.height <= label.lineHeight + 3)).toBeTruthy();
+        expect(mobile.detailLabels.every(label => label.width >= 60 && label.lineCount === 1)).toBeTruthy();
       }
 
       await fs.mkdir(path.join(root, 'test-results'), { recursive: true });
@@ -171,7 +172,7 @@ test('quote and invoice previews remain readable at phone and desktop widths in 
         const partyTops = desktop.partyCards.map(card => card.top);
         expect(Math.max(...partyTops) - Math.min(...partyTops)).toBeLessThan(10);
         expect(desktop.detailLabels.length).toBeGreaterThan(0);
-        expect(desktop.detailLabels.every(label => label.height <= label.lineHeight + 3)).toBeTruthy();
+        expect(desktop.detailLabels.every(label => label.width >= 60 && label.lineCount === 1)).toBeTruthy();
       }
       await page.screenshot({
         path: path.join(root, 'test-results', `${kind}-preview-${layout}-desktop.png`),

@@ -189,7 +189,7 @@ body[data-industry-theme]{background:linear-gradient(145deg,var(--bg) 0%,var(--p
 
 /* Persistent assistant control: viewport-fixed, centred, and above every department layer. */
 @media screen{
-  body>#aib.sf-ai-floating{
+  header>#aib.sf-ai-floating{
     position:fixed!important;left:50%!important;right:auto!important;top:auto!important;
     bottom:calc(16px + env(safe-area-inset-bottom,0px))!important;
     transform:translateX(-50%)!important;z-index:2147483000!important;
@@ -197,8 +197,8 @@ body[data-industry-theme]{background:linear-gradient(145deg,var(--bg) 0%,var(--p
     opacity:1!important;pointer-events:auto!important;max-width:calc(100vw - 32px);
     white-space:nowrap;isolation:isolate;touch-action:manipulation;
   }
-  body>#aib.sf-ai-floating:hover{transform:translate(-50%,-2px)!important}
-  body>#aib.sf-ai-floating:active{transform:translateX(-50%) scale(.96)!important}
+  header>#aib.sf-ai-floating:hover{transform:translate(-50%,-2px)!important}
+  header>#aib.sf-ai-floating:active{transform:translateX(-50%) scale(.96)!important}
   body>#ai{z-index:2147483001!important}
 }
 #industryProfileSelect{display:none!important}header h1[role=button]{cursor:pointer}header h1[role=button]:focus-visible{outline:2px solid var(--am);outline-offset:5px;border-radius:8px}
@@ -232,7 +232,7 @@ header{border-bottom:3px solid var(--ac)}
 @media screen{
   header{position:sticky!important;top:0!important;z-index:1000!important;overflow:visible!important}
   nav{position:relative!important;top:auto!important;z-index:5!important}
-  body>#aib.sf-ai-floating{
+  header>#aib.sf-ai-floating{
     position:relative!important;inset:auto!important;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;
     transform:none!important;display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto;
     min-height:38px;max-width:100%;margin:0;padding:8px 13px;white-space:nowrap;visibility:visible!important;
@@ -240,11 +240,11 @@ header{border-bottom:3px solid var(--ac)}
     background:linear-gradient(135deg,var(--am),var(--am2));color:#14212b;border:1px solid color-mix(in srgb,var(--am) 70%,#fff);
     border-radius:11px;font:800 12px system-ui;box-shadow:0 4px 14px rgba(242,169,0,.28);cursor:pointer
   }
-  body>#aib.sf-ai-floating:hover{transform:translateY(-1px)!important}
-  body>#aib.sf-ai-floating:active{transform:scale(.97)!important}
+  header>#aib.sf-ai-floating:hover{transform:translateY(-1px)!important}
+  header>#aib.sf-ai-floating:active{transform:scale(.97)!important}
   body>#ai{z-index:1002!important}
 }
-@media(max-width:700px){body>#aib.sf-ai-floating{min-height:36px;padding:7px 10px;font-size:11px;gap:5px}}
+@media(max-width:700px){header>#aib.sf-ai-floating{min-height:36px;padding:7px 10px;font-size:11px;gap:5px}}
 </style><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#1b2831"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><link rel="stylesheet" href="communication.css"></head><body>
 <header><div class="sf-industry-quick"><h1>STEADYFIX CMMS<span class="sl">Maintain excellence.</span></h1><a href="maintdesk_login.html">Team &amp; sites</a></div><div class="notif-wrap"><button id="notifBtn" class="notif-btn" type="button" onclick="openCommunicationCentre()" aria-label="Notifications" title="Notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span id="notifCount" hidden>0</span></button><div id="notifPanel" class="notif-panel" hidden><div class="notif-head"><b>Notifications</b><button type="button" onclick="markAllNotificationsRead()">Mark all read</button></div><div id="notifList" class="notif-list">Loading…</div><div class="notif-foot"><button type="button" onclick="enableDesktopNotifications()">Enable desktop alerts</button></div></div></div><select id="industryProfileSelect" hidden aria-hidden="true" tabindex="-1"></select><select id="site" hidden aria-hidden="true" tabindex="-1"></select><div class="sf-industry-quick-wrap"><button id="industryQuickAccessBtn" class="sf-industry-quick-btn" type="button" onclick="toggleIndustryQuickAccess()" aria-haspopup="listbox" aria-expanded="false" aria-controls="industryQuickAccessMenu"><span>Industry quick access</span><span class="sf-industry-quick-chevron" aria-hidden="true">▾</span></button><div id="industryQuickAccessMenu" class="sf-industry-quick-menu" role="listbox" aria-label="Choose industry workspace" hidden></div></div></header>
 <nav id="nav"></nav><main id="v">Loading…</main>

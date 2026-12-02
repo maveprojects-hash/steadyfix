@@ -12,7 +12,7 @@ Deno.test("email PDF is rendered from authorised document data and opens as a va
     currency: "R",
     vat_rate: 15,
     discount_pct: 5,
-    total: 1092.50,
+    total: 1256.38,
     paid_amount: 250,
     lines: [
       { d: "Preventive maintenance and service labour", q: 2, p: 350, x: 0 },

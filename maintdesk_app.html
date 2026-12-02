@@ -1222,7 +1222,7 @@ async function recordInvoicePayment(id,markFullyPaid=false){
   p_reference:reference,p_note:note,p_paid_at:paymentPayload.paidAt,
   p_idempotency_key:paymentKey
  });
- if(error)return alert('Could not confirm the payment. If the connection timed out, retry with the same payment details so the same receipt key is reused. Details: '+error.message);
+ if(error){if(error.code){delete window.__sfInvoicePaymentRetryKeys[id];try{sessionStorage.removeItem(retrySlot)}catch(e){}}return alert('Could not confirm the payment. If the connection timed out, retry with the same payment details so the same receipt key is reused. Details: '+error.message)}
  if(!data||!Number.isFinite(+data.paid_amount)||!data.payment_id)return alert('The payment result could not be verified. Retry with the same details to safely confirm the original receipt.');
  delete window.__sfInvoicePaymentRetryKeys[id];
  try{sessionStorage.removeItem(retrySlot)}catch(e){}

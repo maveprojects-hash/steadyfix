@@ -1204,16 +1204,22 @@ async function recordInvoicePayment(id,markFullyPaid=false){
  const now=new Date(),paymentToday=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
  const paymentDate=prompt('Payment date (YYYY-MM-DD):',paymentToday);
  if(paymentDate===null)return;
- if(!/^\d{4}-\d{2}-\d{2}$/.test(paymentDate)||Number.isNaN(new Date(paymentDate+'T12:00:00').getTime()))return alert('Enter the payment date as YYYY-MM-DD.');
+ const parsedPaymentDate=new Date(paymentDate+'T12:00:00');if(!/^\d{4}-\d{2}-\d{2}$/.test(paymentDate)||Number.isNaN(parsedPaymentDate.getTime())||[parsedPaymentDate.getFullYear(),String(parsedPaymentDate.getMonth()+1).padStart(2,'0'),String(parsedPaymentDate.getDate()).padStart(2,'0')].join('-')!==paymentDate)return alert('Enter a real calendar date as YYYY-MM-DD.');
  const reference=prompt('Payment reference (optional):','')??'';
  const note=prompt('Payment note (optional):','')??'';
+ const paymentPayload={invoiceId:id,amount:Math.round(amount*100)/100,method,reference:reference.trim(),note:note.trim(),paidAt:parsedPaymentDate.toISOString()};
+ const retryFingerprint=JSON.stringify(paymentPayload);
+ window.__sfInvoicePaymentRetryKeys=window.__sfInvoicePaymentRetryKeys||{};
+ const retrySlot=id+'|'+retryFingerprint;
+ const paymentKey=window.__sfInvoicePaymentRetryKeys[retrySlot]||(window.__sfInvoicePaymentRetryKeys[retrySlot]=crypto.randomUUID());
  const{data,error}=await sb.rpc('record_invoice_payment',{
   p_invoice_id:id,p_amount:amount,p_payment_method:method,
-  p_reference:reference,p_note:note,p_paid_at:new Date(paymentDate+'T12:00:00').toISOString(),
-  p_idempotency_key:crypto.randomUUID()
+  p_reference:reference,p_note:note,p_paid_at:paymentPayload.paidAt,
+  p_idempotency_key:paymentKey
  });
- if(error)return alert('Could not record payment: '+error.message);
- if(!data||!Number.isFinite(+data.paid_amount)||!data.payment_id)return alert('The payment result could not be verified. Refresh the invoice before retrying.');
+ if(error)return alert('Could not confirm the payment. If the connection timed out, retry with the same payment details so the same receipt key is reused. Details: '+error.message);
+ if(!data||!Number.isFinite(+data.paid_amount)||!data.payment_id)return alert('The payment result could not be verified. Retry with the same details to safely confirm the original receipt.');
+ delete window.__sfInvoicePaymentRetryKeys[retrySlot];
  await draw();
 }
 async function showInvoicePayments(id){

@@ -83,6 +83,8 @@ jobs:
           deno-version: v2.x
       - name: Type-check authenticated document email Edge Function
         run: deno check --no-lock --node-modules-dir=auto supabase/functions/send-document-email/index.ts
+      - name: Test server-rendered document PDF integrity and pagination
+        run: deno test --no-check --no-lock --node-modules-dir=auto supabase/functions/send-document-email/document_email_test.ts
       - name: Install Chromium for document output tests
         run: npx playwright install chromium
       - name: Run responsive preview, PDF download and native-share browser tests

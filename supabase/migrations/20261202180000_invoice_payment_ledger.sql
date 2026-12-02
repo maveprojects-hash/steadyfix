@@ -89,7 +89,11 @@ begin
     if v_existing.invoice_id <> p_invoice_id
        or v_existing.amount <> round(p_amount,2)
        or v_existing.payment_method <> p_payment_method
-       or coalesce(v_existing.reference,'') <> coalesce(nullif(trim(p_reference),''),'') then
+       or coalesce(v_existing.reference,'') <> coalesce(nullif(trim(p_reference),''),'')
+       or coalesce(v_existing.note,'') <> coalesce(nullif(trim(p_note),''),'')
+       or v_existing.paid_at <> p_paid_at
+       or v_existing.company_id <> v_company
+       or v_existing.site_id is distinct from v_invoice.site_id then
       raise exception 'Idempotency key was already used for a different payment';
     end if;
     v_paid := round(coalesce(v_invoice.paid_amount,0),2);

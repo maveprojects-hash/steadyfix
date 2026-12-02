@@ -42,7 +42,7 @@ export async function renderDocumentPdf(doc:Record<string,any>,customer:Record<s
  for(const v of [settings.address,settings.postal_address,settings.phone,settings.email,settings.website,settings.vat_no?"VAT: "+settings.vat_no:"",settings.reg_no?"Registration: "+settings.reg_no:""])if(v)paragraph(v,MARGIN,250,8,10,regular,headerMuted);
  const logo=typeof settings.logo==="string"?settings.logo:"";
  if(logo.startsWith("data:image/")){try{const match=logo.match(/^data:image\/(png|jpeg|jpg);base64,([A-Za-z0-9+/=]+)$/i);if(match&&match[2].length<350000){const bytes=Uint8Array.from(atob(match[2]),c=>c.charCodeAt(0));const img=match[1].toLowerCase()==="png"?await pdf.embedPng(bytes):await pdf.embedJpg(bytes);const scale=Math.min(125/img.width,58/img.height,1);page.drawImage(img,{x:PAGE_W-MARGIN-img.width*scale,y:PAGE_H-MARGIN-img.height*scale,width:img.width*scale,height:img.height*scale})}}catch{/* optional logo */}}
- y-=10;page.drawLine({start:{x:MARGIN,y},end:{x:PAGE_W-MARGIN,y},thickness:isMinimal?.6:1.4,color:isModern?lineColor:accent});y-=28;
+ y-=10;page.drawLine({start:{x:MARGIN,y},end:{x:PAGE_W-MARGIN,y},thickness:isMinimal ? .6 : 1.4,color:isModern?lineColor:accent});y-=28;
  const number=clean(doc.number),titleSize=isBold?23:21;
  if(isBold){page.drawRectangle({x:MARGIN-4,y:y-8,width:PAGE_W-MARGIN*2+8,height:38,color:accent});draw(title,MARGIN,y,titleSize,bold,rgb(1,1,1));draw(number,PAGE_W-MARGIN-bold.widthOfTextAtSize(number,12),y+2,12,bold,rgb(1,1,1));}
  else{draw(title,MARGIN,y,titleSize,bold,accent);draw(number,PAGE_W-MARGIN-bold.widthOfTextAtSize(number,12),y+2,12,bold)}

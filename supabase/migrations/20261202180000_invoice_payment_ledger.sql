@@ -77,6 +77,12 @@ begin
   if not public.auth_site_ok(v_invoice.site_id) then
     raise exception 'You do not have access to this invoice site';
   end if;
+  if v_invoice.site_id is not null and not exists (
+    select 1 from public.sites s
+    where s.id = v_invoice.site_id and s.company_id = v_company
+  ) then
+    raise exception 'Invoice site is not part of the authenticated company';
+  end if;
 
   -- A retry with the same key returns the original receipt and never adds the
   -- amount twice. Reusing a key for different payment data is rejected.

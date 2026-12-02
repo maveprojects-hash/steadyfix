@@ -1399,6 +1399,8 @@ if "industry_workspaces.js?v=20261130-industry-theme-cache-bust-1" not in html:
     raise SystemExit("Fleet and Logistics workspace asset cache key was not updated")
 if not (root / "tests" / "test_fleet_assignments.sh").exists():
     raise SystemExit("Missing Fleet assignment PostgreSQL regression runner")
+if not (root / "tests" / "test_invoice_payment_ledger.sh").exists():
+    raise SystemExit("Missing invoice payment ledger PostgreSQL regression runner")
 print("Fleet assignment, duplicate-booking, vehicle status and site-scope safeguards: PASS")
 
 

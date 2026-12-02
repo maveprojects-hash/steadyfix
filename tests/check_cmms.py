@@ -254,8 +254,15 @@ for marker in [
     "RESEND_API_KEY",
     "DOCUMENT_EMAIL_FROM",
     "api.resend.com/emails",
-    "attachments:",
+    "attachments:[",
     "Idempotency-Key",
+    "renderDocumentPdf",
+    "npm:pdf-lib@1.17.1",
+    '.from("documents").select("*")',
+    '.from("company_settings").select("*")',
+    "attachment_source: \"server-rendered-authorised-document\"",
+    "canonicalRequest",
+    '"pdf_base64" in body',
 ]:
     if marker not in email_code:
         raise SystemExit(f"Missing document email security/delivery behavior: {marker}")
@@ -263,7 +270,6 @@ for marker in [
     "async function buildDocumentPdfBlob",
     "sb.functions.invoke('send-document-email'",
     "document_id:d.id",
-    "pdf_base64",
     "site_id:d.site_id??null",
 ]:
     if marker not in html:

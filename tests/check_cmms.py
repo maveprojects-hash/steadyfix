@@ -1267,6 +1267,7 @@ for marker in [
     "paid_at",
     "recorded_by",
     "for update",
+    "security definer",
     "payment exceeds the outstanding invoice balance",
     "revoke all on function",
     "to authenticated",

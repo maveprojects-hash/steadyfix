@@ -35,6 +35,14 @@ drop policy if exists test_documents_read on public.documents;
 create policy test_documents_read on public.documents for select to authenticated using(company_id=(select public.auth_company()) and (select public.auth_site_ok(site_id)));
 SQL
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -X -f "$ROOT/supabase/migrations/20261202180000_invoice_payment_ledger.sql"
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -X <<'SQL'
+-- Seed out-of-scope rows as the database owner so RLS visibility is genuinely tested.
+insert into public.invoice_payments(idempotency_key,company_id,site_id,invoice_id,amount,payment_method,paid_at)
+values
+ ('bbbbbbbb-0000-4000-8000-000000000001','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','dddddddd-dddd-4ddd-8ddd-dddddddddddd','10000000-0000-4000-8000-000000000002',10,'cash','2026-12-01T10:00:00Z'),
+ ('bbbbbbbb-0000-4000-8000-000000000002','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','10000000-0000-4000-8000-000000000004',10,'cash','2026-12-01T10:00:00Z')
+on conflict do nothing;
+SQL
 COMPANY='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 SITE='cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 USER='11111111-1111-4111-8111-111111111111'
@@ -69,8 +77,9 @@ status="$(psql "$DATABASE_URL" -Atc "select status||'|'||paid_amount from public
 if auth_sql "$COMPANY" "$SITE" "select public.record_invoice_payment('$I1',1,'cash',null,null,now(),'$KEY3');" >"$TMP/overpay" 2>&1; then echo "Overpayment accepted"; exit 1; fi
 if auth_sql "$COMPANY" "$SITE" "select public.record_invoice_payment('$I2',10,'cash',null,null,now(),'$KEY3');" >"$TMP/cross-company" 2>&1; then echo "Cross-company payment accepted"; exit 1; fi
 if auth_sql "$COMPANY" "$SITE" "select public.record_invoice_payment('$I4',10,'cash',null,null,now(),'$KEY4');" >"$TMP/cross-site" 2>&1; then echo "Cross-site payment accepted"; exit 1; fi
-visible="$(psql "$DATABASE_URL" -qAt -c "set role authenticated; set test.user_id='$USER'; set test.company_id='$COMPANY'; set test.site_id='$SITE'; select count(*) from public.invoice_payments where company_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';")"
-[[ "$visible" == "0" ]] || { echo "RLS leaked another company"; exit 1; }
+visible_company="$(psql "$DATABASE_URL" -qAt -c "set role authenticated; set test.user_id='$USER'; set test.company_id='$COMPANY'; set test.site_id='$SITE'; select count(*) from public.invoice_payments where company_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';")"
+visible_site="$(psql "$DATABASE_URL" -qAt -c "set role authenticated; set test.user_id='$USER'; set test.company_id='$COMPANY'; set test.site_id='$SITE'; select count(*) from public.invoice_payments where site_id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';")"
+[[ "$visible_company" == "0" && "$visible_site" == "0" ]] || { echo "RLS leaked another company/site: $visible_company/$visible_site"; exit 1; }
 for action in "insert into public.invoice_payments(company_id,site_id,invoice_id,amount) values ('$COMPANY','$SITE','$I1',1)" "update public.invoice_payments set note='tampered' where invoice_id='$I1'" "delete from public.invoice_payments where invoice_id='$I1'"; do
  if auth_sql "$COMPANY" "$SITE" "$action" >"$TMP/direct-write" 2>&1; then echo "Direct ledger write unexpectedly succeeded"; exit 1; fi
 done

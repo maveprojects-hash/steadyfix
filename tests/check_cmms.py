@@ -1235,7 +1235,7 @@ for marker in [
     "sb.from('customers').insert(row).select('*').single()",
     "physical_address:g('dc_new_physical')",
     'onclick="addDocClient()"',
-    "async function recordInvoicePayment(id)",
+    "async function recordInvoicePayment(id,markFullyPaid=false)",
     "sb.rpc('record_invoice_payment'",
     'name="cs_quote_layout"',
     'name="cs_invoice_layout"',
@@ -1259,6 +1259,56 @@ payment_sql = payment_migration.read_text(encoding="utf-8").lower()
 for marker in ["record_invoice_payment", "for update", "auth_company()", "auth_site_ok", "payment exceeds the outstanding invoice balance", "revoke all on function", "to authenticated"]:
     if marker.lower() not in payment_sql:
         raise SystemExit("Missing atomic payment database safeguard: " + marker)
+
+print("Client quick-add, partial invoice payments and separate quote/invoice layouts: PASS")
+
+print("Quotes & invoices tenant, validation, atomic conversion and PDF safeguards: PASS")
+
+
+# Invoice payment receipts must be persisted separately from the running paid balance.
+payment_ledger = root / "supabase" / "migrations" / "20261202180000_invoice_payment_ledger.sql"
+if not payment_ledger.exists():
+    raise SystemExit("Missing auditable invoice payment ledger migration")
+ledger_sql = payment_ledger.read_text(encoding="utf-8").lower()
+for marker in [
+    "create table if not exists public.invoice_payments",
+    "enable row level security",
+    "invoice_payments_company_site_read",
+    "auth_company()",
+    "auth_site_ok(site_id)",
+    "idempotency_key uuid not null unique",
+    "payment_method",
+    "paid_at",
+    "recorded_by",
+    "for update",
+    "security definer",
+    "payment exceeds the outstanding invoice balance",
+    "revoke all on function",
+    "to authenticated",
+]:
+    if marker.lower() not in ledger_sql:
+        raise SystemExit("Missing invoice payment ledger safeguard: " + marker)
+for marker in [
+    "p_payment_method:method",
+    "p_reference:reference",
+    "p_note:note",
+    "p_paid_at:paymentPayload.paidAt",
+    "window.__sfInvoicePaymentRetryKeys",
+    "sessionStorage.setItem(retrySlot",
+    "sessionStorage.removeItem(retrySlot)",
+    "crypto.subtle.digest",
+    "pendingRetry.fingerprint",
+    "retryFingerprint",
+    "parsedPaymentDate.getFullYear()",
+    "v_existing.note",
+    "v_existing.paid_at",
+    "async function showInvoicePayments(id)",
+    "from('invoice_payments')",
+    "btn('Payment history'",
+    "recordInvoicePayment(id,true)",
+]:
+    if marker not in html:
+        raise SystemExit("Missing invoice payment history UI behavior: " + marker)
 
 print("Client quick-add, partial invoice payments and separate quote/invoice layouts: PASS")
 
@@ -1367,6 +1417,8 @@ if "industry_workspaces.js?v=20261130-industry-theme-cache-bust-1" not in html:
     raise SystemExit("Fleet and Logistics workspace asset cache key was not updated")
 if not (root / "tests" / "test_fleet_assignments.sh").exists():
     raise SystemExit("Missing Fleet assignment PostgreSQL regression runner")
+if not (root / "tests" / "test_invoice_payment_ledger.sh").exists():
+    raise SystemExit("Missing invoice payment ledger PostgreSQL regression runner")
 print("Fleet assignment, duplicate-booking, vehicle status and site-scope safeguards: PASS")
 
 

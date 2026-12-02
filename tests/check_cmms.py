@@ -1278,7 +1278,7 @@ for marker in [
     "p_payment_method:method",
     "p_reference:reference",
     "p_note:note",
-    "p_paid_at:new Date().toISOString()",
+    "p_paid_at:new Date(paymentDate+",
     "p_idempotency_key:crypto.randomUUID()",
     "async function showInvoicePayments(id)",
     "from('invoice_payments')",

@@ -249,9 +249,9 @@ if not email_pdf_test.exists():
 for marker in [
     "supabase.auth.getUser()",
     '.includes(profile.role)',
-    '.eq("company_id", profile.company_id)',
-    '.eq("site_id", requestedSiteId)',
-    '.rpc("auth_site_ok", { sid: document.site_id })',
+    '.eq("company_id",profile.company_id)',
+    '.eq("site_id",requestedSiteId)',
+    '.rpc("auth_site_ok",{sid:document.site_id})',
     '.from("documents")',
     '.from("customers")',
     "RESEND_API_KEY",
@@ -263,7 +263,7 @@ for marker in [
     "npm:pdf-lib@1.17.1",
     '.from("documents").select("*")',
     '.from("company_settings").select("*")',
-    "attachment_source: \"server-rendered-authorised-document\"",
+    "attachment_source:\"server-rendered-authorised-document\"",
     "canonicalRequest",
     '"pdf_base64" in body',
 ]:

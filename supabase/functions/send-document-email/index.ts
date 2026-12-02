@@ -20,7 +20,7 @@ function wrapText(value:unknown,font:any,size:number,maxWidth:number):string[]{
  for(const word of words){const candidate=line?line+" "+word:word;if(font.widthOfTextAtSize(candidate,size)<=maxWidth||!line)line=candidate;else{lines.push(line);line=word}}
  if(line)lines.push(line);return lines;
 }
-async function renderDocumentPdf(doc:Record<string,any>,customer:Record<string,any>,settings:Record<string,any>){
+export async function renderDocumentPdf(doc:Record<string,any>,customer:Record<string,any>,settings:Record<string,any>) {
  const pdf=await PDFDocument.create();const kind=clean(doc.kind).toLowerCase(),title=kind==="quote"?"QUOTE":"INVOICE";
  pdf.setTitle(title+" "+clean(doc.number));pdf.setSubject("STEADYFIX financial document");pdf.setCreator("STEADYFIX CMMS");
  const regular=await pdf.embedFont(StandardFonts.Helvetica),bold=await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -64,7 +64,7 @@ async function renderDocumentPdf(doc:Record<string,any>,customer:Record<string,a
  pages.forEach((p,i)=>p.drawText("STEADYFIX  |  "+title+" "+number+"  |  Page "+(i+1)+" of "+pages.length,{x:MARGIN,y:20,size:7,font:regular,color:muted}));
  return await pdf.save();
 }
-Deno.serve(async(request:Request)=>{
+if (import.meta.main) Deno.serve(async(request:Request)=>{
  if(request.method==="OPTIONS")return new Response("ok",{headers:CORS});if(request.method!=="POST")return json({error:"Method not allowed"},405);
  const authorization=request.headers.get("Authorization");if(!authorization?.startsWith("Bearer "))return json({error:"Authentication required"},401);
  const supabaseUrl=env("SUPABASE_URL"),anonKey=env("SUPABASE_ANON_KEY"),resendKey=env("RESEND_API_KEY"),from=env("DOCUMENT_EMAIL_FROM");

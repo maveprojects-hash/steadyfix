@@ -1208,10 +1208,15 @@ async function recordInvoicePayment(id,markFullyPaid=false){
  const reference=prompt('Payment reference (optional):','')??'';
  const note=prompt('Payment note (optional):','')??'';
  const paymentPayload={invoiceId:id,amount:Math.round(amount*100)/100,method,reference:reference.trim(),note:note.trim(),paidAt:parsedPaymentDate.toISOString()};
- const retryFingerprint=JSON.stringify(paymentPayload);
+ const fingerprintBytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(paymentPayload)));
+ const retryFingerprint=Array.from(new Uint8Array(fingerprintBytes),b=>b.toString(16).padStart(2,'0')).join('');
+ const retrySlot='sf_invoice_payment_retry_'+id;
  window.__sfInvoicePaymentRetryKeys=window.__sfInvoicePaymentRetryKeys||{};
- const retrySlot=id+'|'+retryFingerprint;
- const paymentKey=window.__sfInvoicePaymentRetryKeys[retrySlot]||(window.__sfInvoicePaymentRetryKeys[retrySlot]=crypto.randomUUID());
+ let pendingRetry=null;try{pendingRetry=JSON.parse(sessionStorage.getItem(retrySlot)||'null')}catch(e){}
+ if(pendingRetry&&pendingRetry.fingerprint!==retryFingerprint)return alert('A previous payment attempt for this invoice is still awaiting confirmation. Check Payment history or retry the exact same payment details before entering a different payment.');
+ const paymentKey=(pendingRetry&&pendingRetry.key)||window.__sfInvoicePaymentRetryKeys[id]||crypto.randomUUID();
+ window.__sfInvoicePaymentRetryKeys[id]=paymentKey;
+ try{sessionStorage.setItem(retrySlot,JSON.stringify({fingerprint:retryFingerprint,key:paymentKey}))}catch(e){}
  const{data,error}=await sb.rpc('record_invoice_payment',{
   p_invoice_id:id,p_amount:amount,p_payment_method:method,
   p_reference:reference,p_note:note,p_paid_at:paymentPayload.paidAt,
@@ -1219,7 +1224,8 @@ async function recordInvoicePayment(id,markFullyPaid=false){
  });
  if(error)return alert('Could not confirm the payment. If the connection timed out, retry with the same payment details so the same receipt key is reused. Details: '+error.message);
  if(!data||!Number.isFinite(+data.paid_amount)||!data.payment_id)return alert('The payment result could not be verified. Retry with the same details to safely confirm the original receipt.');
- delete window.__sfInvoicePaymentRetryKeys[retrySlot];
+ delete window.__sfInvoicePaymentRetryKeys[id];
+ try{sessionStorage.removeItem(retrySlot)}catch(e){}
  await draw();
 }
 async function showInvoicePayments(id){

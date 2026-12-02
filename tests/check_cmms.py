@@ -866,7 +866,7 @@ doc_mutations = html[save_doc_start:html.index("function docSheet(d)", save_doc_
 for marker in [
     ".update(row).eq('id',e.id).eq('company_id',me.company_id).eq('site_id',site)",
     "async function setDoc(id,st)",
-    ".update(u).eq('id',id).eq('company_id',me.company_id).eq('site_id',site)",
+    ".update({status:st}).eq('id',id).eq('company_id',me.company_id).eq('site_id',site)",
     "async function dupDoc(id)",
     "d.company_id!==me.company_id||d.site_id!==site",
     "async function delDoc(id)",

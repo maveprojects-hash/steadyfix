@@ -1303,6 +1303,7 @@ for marker in [
     "v_existing.note",
     "v_existing.paid_at",
     "async function showInvoicePayments(id)",
+    "historyQuery=site==null?historyQuery.is('site_id',null):historyQuery.eq('site_id',site)",
     "from('invoice_payments')",
     "btn('Payment history'",
     "recordInvoicePayment(id,true)",

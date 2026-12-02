@@ -1154,7 +1154,7 @@ async function docList(kind){
  const sts=inv_?['all','draft','sent','partial','overdue','paid','cancelled']:['all','draft','sent','accepted','declined'];
  const btn=(l,f)=>`<button onclick="${f}">${l}</button>`;
  const cards=D.map(d=>{const a=[];if(d.st=='draft')a.push(btn('Mark sent',`setDoc('${d.id}','sent')`));
-  if(inv_&&['sent','overdue','partial'].includes(d.st)){a.push(btn('Record payment',`recordInvoicePayment('${d.id}')`));a.push(btn('Mark paid',`setDoc('${d.id}','paid')`))}
+  if(inv_&&['sent','overdue','partial'].includes(d.st)){a.push(btn('Record payment',`recordInvoicePayment('${d.id}')`));a.push(btn('Payment history',`showInvoicePayments('${d.id}')`));a.push(btn('Mark paid',`setDoc('${d.id}','paid')`))}
   if(!inv_&&d.st=='sent'){a.push(btn('Accepted',`setDoc('${d.id}','accepted')`));a.push(btn('Declined',`setDoc('${d.id}','declined')`))}
   if(!inv_&&['sent','accepted'].includes(d.st))a.push(btn('Make invoice',`toInvoice('${d.id}')`));
   return`<div class="card"><div class="ct"><div>${esc(d.number)} · ${esc(d.customer_name||'No customer')}</div><div class="chips">${dchip(d.st)}</div></div><div class="kv"><span>Date</span><b>${dd(d.issue_date)}</b><span>${inv_?'Due':'Valid until'}</span><b>${dd(d.due_date)}</b><span>Total</span><b>${M2(d.total)}</b>${inv_&&+d.paid_amount>0?`<span>Balance due</span><b>${M2(d.total-d.paid_amount)}</b>`:''}</div><div class="ca noprint" style="flex-wrap:wrap">${btn('View / Print',`printDoc('${d.id}')`)}${btn('Email / Share PDF',`mailDoc('${d.id}')`)}${btn('Edit',`invEdit('${d.id}')`)}${a.join('')}${btn('Copy',`dupDoc('${d.id}')`)}${isMgr()?`<button class="x2" onclick="delDoc('${d.id}')">Delete</button>`:''}</div></div>`}).join('')||`<div class="p">No ${kind=='invoice'?'invoices':'quotes'} yet. Tap New to create one.</div>`;
@@ -1186,8 +1186,40 @@ async function saveDoc(pr){readEd();const e=ED;if(!(e.customer_name||'').trim())
  const r=e.id?await sb.from('documents').update(row).eq('id',e.id).eq('company_id',me.company_id).eq('site_id',site).select('*').single():await sb.from('documents').insert(row).select('*').single();
  if(r.error)return alert(/duplicate/.test(r.error.message)?'That number is already used. Please change the number.':/column|schema/i.test(r.error.message)?'Quotes and invoices need one more database step. Run the new SQL I sent, then reload this page.':r.error.message);
  ED=null;await draw();if(pr)setTimeout(()=>sheetPrint(docSheet(r.data)),250)}
-async function setDoc(id,st){const d=DOCS.find(x=>x.id==id);if(!d||d.company_id!==me.company_id||d.site_id!==site)return alert('Document unavailable or outside your company.');if(st==='paid'&&d.kind!=='invoice')return alert('Only invoices can be marked paid.');const u={status:st};if(st=='paid')u.paid_amount=d.total;const{error}=await sb.from('documents').update(u).eq('id',id).eq('company_id',me.company_id).eq('site_id',site).eq('kind',d.kind);error?alert(error.message):draw()}
-async function recordInvoicePayment(id){const d=DOCS.find(x=>x.id==id);if(!d||d.kind!=='invoice'||d.company_id!==me.company_id||d.site_id!==site)return alert('Invoice unavailable or outside your company.');const total=+d.total||0,paid=+d.paid_amount||0,due=Math.max(0,total-paid);if(!due)return alert('This invoice is already fully paid.');const raw=prompt('Enter payment received. Outstanding balance: '+M2(due),String(due));if(raw===null)return;const amount=Number(raw);if(!Number.isFinite(amount)||amount<=0||amount>due+0.001)return alert('Enter a payment greater than zero and no more than the outstanding balance.');const{data,error}=await sb.rpc('record_invoice_payment',{p_invoice_id:id,p_amount:amount});if(error)return alert('Could not record payment: '+error.message);if(!data||!Number.isFinite(+data.paid_amount))return alert('The payment result could not be verified. Refresh the invoice before retrying.');draw()}
+async function setDoc(id,st){const d=DOCS.find(x=>x.id==id);if(!d||d.company_id!==me.company_id||d.site_id!==site)return alert('Document unavailable or outside your company.');if(st==='paid'){if(d.kind!=='invoice')return alert('Only invoices can be marked paid.');return recordInvoicePayment(id,true)}const{error}=await sb.from('documents').update({status:st}).eq('id',id).eq('company_id',me.company_id).eq('site_id',site).eq('kind',d.kind);error?alert(error.message):draw()}
+async function recordInvoicePayment(id,markFullyPaid=false){
+ const d=DOCS.find(x=>x.id==id);
+ if(!d||d.kind!=='invoice'||d.company_id!==me.company_id||d.site_id!==site)return alert('Invoice unavailable or outside your company.');
+ const total=+d.total||0,paid=+d.paid_amount||0,due=Math.max(0,total-paid);
+ if(!due)return alert('This invoice is already fully paid.');
+ const raw=markFullyPaid?String(due):prompt('Enter payment received. Outstanding balance: '+M2(due),String(due));
+ if(raw===null)return;
+ const amount=Number(raw);
+ if(!Number.isFinite(amount)||amount<=0||amount>due+0.001)return alert('Enter a payment greater than zero and no more than the outstanding balance.');
+ const methods=['cash','bank_transfer','card','cheque','online','other'];
+ const methodRaw=prompt('Payment method: cash, bank_transfer, card, cheque, online or other','bank_transfer');
+ if(methodRaw===null)return;
+ const method=methodRaw.trim().toLowerCase();
+ if(!methods.includes(method))return alert('Choose cash, bank_transfer, card, cheque, online or other.');
+ const reference=prompt('Payment reference (optional):','')??'';
+ const note=prompt('Payment note (optional):','')??'';
+ const{data,error}=await sb.rpc('record_invoice_payment',{
+  p_invoice_id:id,p_amount:amount,p_payment_method:method,
+  p_reference:reference,p_note:note,p_paid_at:new Date().toISOString(),
+  p_idempotency_key:crypto.randomUUID()
+ });
+ if(error)return alert('Could not record payment: '+error.message);
+ if(!data||!Number.isFinite(+data.paid_amount)||!data.payment_id)return alert('The payment result could not be verified. Refresh the invoice before retrying.');
+ await draw();
+}
+async function showInvoicePayments(id){
+ const d=DOCS.find(x=>x.id==id);
+ if(!d||d.kind!=='invoice'||d.company_id!==me.company_id||d.site_id!==site)return alert('Invoice unavailable or outside your company.');
+ const{data,error}=await sb.from('invoice_payments').select('id,amount,payment_method,reference,note,paid_at,recorded_by').eq('invoice_id',id).eq('company_id',me.company_id).eq('site_id',site).order('paid_at',{ascending:false});
+ if(error)return alert('Could not load payment history: '+error.message);
+ const rows=(data||[]).map(p=>'<div class="card"><div class="ct"><b>'+M2(p.amount)+'</b><span>'+esc(cap(p.payment_method))+'</span></div><div class="note">'+esc(new Date(p.paid_at).toLocaleString())+(p.reference?' · Ref: '+esc(p.reference):'')+'</div>'+(p.note?'<div>'+esc(p.note)+'</div>':'')+'</div>').join('');
+ ovl('<div class="p" style="color:#111"><h2>Payment history · '+esc(d.number)+'</h2><div class="kv"><span>Invoice total</span><b>'+M2(d.total)+'</b><span>Paid</span><b>'+M2(d.paid_amount)+'</b><span>Balance</span><b>'+M2((+d.total||0)-(+d.paid_amount||0))+'</b></div>'+(rows||'<div class="note">No recorded payment transactions yet. Any opening balance entered before the payment ledger was enabled will not appear as a transaction.</div>')+'<div class="f"><button onclick="$(\'pv\').remove()">Close</button></div></div>');
+}
 async function dupDoc(id){const d=DOCS.find(x=>x.id==id);if(!d||d.company_id!==me.company_id||d.site_id!==site)return alert('Document unavailable or outside your company.');const number=await nextNum(d.kind);if(!number)return alert('Could not safely generate a document number. Please retry.');const{id:_i,created_at:_c,...rest}=d;delete rest.st;delete rest.converted_from;const{error}=await sb.from('documents').insert({...rest,company_id:me.company_id,number,status:'draft',issue_date:today,due_date:addDays(d.kind=='invoice'?30:14),paid_amount:0});error?alert(error.message):draw()}
 async function toInvoice(id){const q=DOCS.find(x=>x.id==id);if(!q||q.company_id!==me.company_id||q.site_id!==site||q.kind!=='quote')return alert('This quote is unavailable or belongs to another company.');if(q.status==='cancelled')return alert('Cancelled quotes cannot be converted.');if(DOCS.some(x=>x.company_id===me.company_id&&x.kind=='invoice'&&x.converted_from==q.id))return alert('This quote has already been converted to an invoice.');if(!confirm('Create an invoice from this quote?'))return;const number=await nextNum('invoice');if(!number)return alert('Could not safely generate an invoice number. Please retry.');const r=await sb.rpc('convert_quote_to_invoice',{p_quote_id:id,p_invoice_number:number});if(r.error)return alert(/duplicate|unique/i.test(r.error.message)?'That invoice number is already used. Please retry.':r.error.message);if(r.data&&r.data.already_converted){alert('This quote has already been converted. Refreshing documents.');await draw();return}IT='invoice';INVF={st:'all',q:''};await draw()}
 async function delDoc(id){const d=DOCS.find(x=>x.id==id);if(!d||d.company_id!==me.company_id||d.site_id!==site)return alert('Document unavailable for the active company and site.');if(!confirm('Delete this document?'))return;const{error}=await sb.from('documents').delete().eq('id',id).eq('company_id',me.company_id).eq('site_id',site);error?alert(error.message):draw()}

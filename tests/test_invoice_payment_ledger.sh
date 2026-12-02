@@ -27,7 +27,8 @@ insert into auth.users values ('11111111-1111-4111-8111-111111111111') on confli
 insert into public.documents values
 ('10000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','cccccccc-cccc-4ccc-8ccc-cccccccccccc','invoice',100,0,'sent'),
 ('10000000-0000-4000-8000-000000000002','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','dddddddd-dddd-4ddd-8ddd-dddddddddddd','invoice',100,0,'sent'),
-('10000000-0000-4000-8000-000000000003','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','invoice',100,0,'sent') on conflict do nothing;
+('10000000-0000-4000-8000-000000000003','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','cccccccc-cccc-4ccc-8ccc-cccccccccccc','invoice',100,0,'sent'),
+('10000000-0000-4000-8000-000000000004','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','invoice',100,0,'sent') on conflict do nothing;
 grant select,update on public.documents to authenticated;
 alter table public.documents enable row level security;
 drop policy if exists test_documents_read on public.documents;
@@ -40,6 +41,7 @@ USER='11111111-1111-4111-8111-111111111111'
 I1='10000000-0000-4000-8000-000000000001'
 I2='10000000-0000-4000-8000-000000000002'
 I3='10000000-0000-4000-8000-000000000003'
+I4='10000000-0000-4000-8000-000000000004'
 KEY1='aaaaaaaa-0000-4000-8000-000000000001'
 KEY2='aaaaaaaa-0000-4000-8000-000000000002'
 KEY3='aaaaaaaa-0000-4000-8000-000000000003'
@@ -66,7 +68,7 @@ status="$(psql "$DATABASE_URL" -Atc "select status||'|'||paid_amount from public
 [[ "$status" == "paid|100.00" ]] || { echo "Final payment status incorrect"; exit 1; }
 if auth_sql "$COMPANY" "$SITE" "select public.record_invoice_payment('$I1',1,'cash',null,null,now(),'$KEY3');" >"$TMP/overpay" 2>&1; then echo "Overpayment accepted"; exit 1; fi
 if auth_sql "$COMPANY" "$SITE" "select public.record_invoice_payment('$I2',10,'cash',null,null,now(),'$KEY3');" >"$TMP/cross-company" 2>&1; then echo "Cross-company payment accepted"; exit 1; fi
-if auth_sql "$COMPANY" "$SITE" "select public.record_invoice_payment('$I3',10,'cash',null,null,now(),'$KEY4');" >"$TMP/cross-site" 2>&1; then echo "Cross-site payment accepted"; exit 1; fi
+if auth_sql "$COMPANY" "$SITE" "select public.record_invoice_payment('$I4',10,'cash',null,null,now(),'$KEY4');" >"$TMP/cross-site" 2>&1; then echo "Cross-site payment accepted"; exit 1; fi
 visible="$(psql "$DATABASE_URL" -qAt -c "set role authenticated; set test.user_id='$USER'; set test.company_id='$COMPANY'; set test.site_id='$SITE'; select count(*) from public.invoice_payments where company_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';")"
 [[ "$visible" == "0" ]] || { echo "RLS leaked another company"; exit 1; }
 for action in "insert into public.invoice_payments(company_id,site_id,invoice_id,amount) values ('$COMPANY','$SITE','$I1',1)" "update public.invoice_payments set note='tampered' where invoice_id='$I1'" "delete from public.invoice_payments where invoice_id='$I1'"; do

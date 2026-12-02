@@ -1231,7 +1231,7 @@ async function recordInvoicePayment(id,markFullyPaid=false){
 async function showInvoicePayments(id){
  const d=DOCS.find(x=>x.id==id);
  if(!d||d.kind!=='invoice'||d.company_id!==me.company_id||d.site_id!==site)return alert('Invoice unavailable or outside your company.');
- const{data,error}=await sb.from('invoice_payments').select('id,amount,payment_method,reference,note,paid_at,recorded_by').eq('invoice_id',id).eq('company_id',me.company_id).eq('site_id',site).order('paid_at',{ascending:false});
+ let historyQuery=sb.from('invoice_payments').select('id,amount,payment_method,reference,note,paid_at,recorded_by').eq('invoice_id',id).eq('company_id',me.company_id);historyQuery=site==null?historyQuery.is('site_id',null):historyQuery.eq('site_id',site);const{data,error}=await historyQuery.order('paid_at',{ascending:false});
  if(error)return alert('Could not load payment history: '+error.message);
  const rows=(data||[]).map(p=>'<div class="card"><div class="ct"><b>'+M2(p.amount)+'</b><span>'+esc(cap(p.payment_method))+'</span></div><div class="note">'+esc(new Date(p.paid_at).toLocaleString())+(p.reference?' · Ref: '+esc(p.reference):'')+'</div>'+(p.note?'<div>'+esc(p.note)+'</div>':'')+'</div>').join('');
  ovl('<div class="p" style="color:#111"><h2>Payment history · '+esc(d.number)+'</h2><div class="kv"><span>Invoice total</span><b>'+M2(d.total)+'</b><span>Paid</span><b>'+M2(d.paid_amount)+'</b><span>Balance</span><b>'+M2((+d.total||0)-(+d.paid_amount||0))+'</b></div>'+(rows||'<div class="note">No recorded payment transactions yet. Any opening balance entered before the payment ledger was enabled will not appear as a transaction.</div>')+'<div class="f"><button onclick="$(\'pv\').remove()">Close</button></div></div>');

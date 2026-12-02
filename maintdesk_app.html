@@ -1232,11 +1232,7 @@ Please find ${n.toLowerCase()} ${d.number} attached.
 Thank you.
 ${co}`;
  try{
-  const blob=await buildDocumentPdfBlob(docSheet(d));
-  const bytes=new Uint8Array(await blob.arrayBuffer());
-  let binary='';for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
-  const pdf_base64=btoa(binary);
-  const {data,error}=await sb.functions.invoke('send-document-email',{body:{document_id:d.id,site_id:d.site_id??null,recipient:c.email,subject:subj,text:txt,filename:n+'_'+d.number+'.pdf',pdf_base64}});
+  const {data,error}=await sb.functions.invoke('send-document-email',{body:{document_id:d.id,site_id:d.site_id??null,recipient:c.email,subject:subj,text:txt,filename:n+'_'+d.number+'.pdf'}});
   if(error)throw error;
   if(!data||data.sent!==true)throw new Error(data?.error||'The email service did not confirm delivery.');
   alert('Email accepted by the delivery provider for '+c.email+'.');

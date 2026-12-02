@@ -78,3 +78,32 @@ Deno.test("email PDF renderer paginates long invoice line items", async () => {
     if (size.width < 590 || size.height < 840) throw new Error("Unexpected PDF page dimensions");
   }
 });
+
+
+Deno.test("server email renderer accepts all four saved layouts for quotes and invoices", async () => {
+  for (const layout of ["classic", "modern", "minimal", "bold"]) {
+    for (const kind of ["quote", "invoice"]) {
+      const bytes = await renderDocumentPdf({
+        kind,
+        number: kind.toUpperCase() + "-" + layout.toUpperCase(),
+        issue_date: "2026-12-02",
+        due_date: "2026-12-30",
+        currency: "R",
+        vat_rate: 15,
+        discount_pct: 0,
+        total: 115,
+        paid_amount: 0,
+        lines: [{ d: "Template acceptance service", q: 1, p: 100, x: 0 }],
+      }, { name: "Template Test Customer", email: "customer@example.test" }, {
+        label: "STEADYFIX Layout Test",
+        quote_layout: kind === "quote" ? layout : "classic",
+        invoice_layout: kind === "invoice" ? layout : "classic",
+        doc_layout: "classic",
+        doc_color: "#1B2831",
+      });
+      const parsed = await PDFDocument.load(bytes);
+      if (parsed.getPageCount() !== 1) throw new Error(kind + " " + layout + " did not render as one page");
+      if (!parsed.getTitle()?.includes(layout.toUpperCase())) throw new Error("Unexpected title for " + kind + " " + layout);
+    }
+  }
+});

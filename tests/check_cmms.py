@@ -1251,6 +1251,43 @@ for marker in ["record_invoice_payment", "for update", "auth_company()", "auth_s
     if marker.lower() not in payment_sql:
         raise SystemExit("Missing atomic payment database safeguard: " + marker)
 
+# Invoice payment receipts must be persisted separately from the running paid balance.
+payment_ledger = root / "supabase" / "migrations" / "20261202180000_invoice_payment_ledger.sql"
+if not payment_ledger.exists():
+    raise SystemExit("Missing auditable invoice payment ledger migration")
+ledger_sql = payment_ledger.read_text(encoding="utf-8").lower()
+for marker in [
+    "create table if not exists public.invoice_payments",
+    "enable row level security",
+    "invoice_payments_company_site_read",
+    "auth_company()",
+    "auth_site_ok(site_id)",
+    "idempotency_key uuid not null unique",
+    "payment_method",
+    "paid_at",
+    "recorded_by",
+    "for update",
+    "on conflict",
+    "payment exceeds the outstanding invoice balance",
+    "revoke all on function",
+    "to authenticated",
+]:
+    if marker.lower() not in ledger_sql:
+        raise SystemExit("Missing invoice payment ledger safeguard: " + marker)
+for marker in [
+    "p_payment_method:method",
+    "p_reference:reference",
+    "p_note:note",
+    "p_paid_at:new Date().toISOString()",
+    "p_idempotency_key:crypto.randomUUID()",
+    "async function showInvoicePayments(id)",
+    "from('invoice_payments')",
+    "btn('Payment history'",
+    "recordInvoicePayment(id,true)",
+]:
+    if marker not in html:
+        raise SystemExit("Missing invoice payment history UI behavior: " + marker)
+
 print("Client quick-add, partial invoice payments and separate quote/invoice layouts: PASS")
 
 print("Quotes & invoices tenant, validation, atomic conversion and PDF safeguards: PASS")

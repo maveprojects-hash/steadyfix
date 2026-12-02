@@ -243,6 +243,9 @@ email_function = root / "supabase" / "functions" / "send-document-email" / "inde
 if not email_function.exists():
     raise SystemExit("Missing authenticated document email Edge Function")
 email_code = email_function.read_text(encoding="utf-8")
+email_pdf_test = root / "supabase" / "functions" / "send-document-email" / "document_email_test.ts"
+if not email_pdf_test.exists():
+    raise SystemExit("Missing server-rendered document PDF regression tests")
 for marker in [
     "supabase.auth.getUser()",
     '.includes(profile.role)',

@@ -24,8 +24,10 @@ export async function renderDocumentPdf(doc:Record<string,any>,customer:Record<s
  const pdf=await PDFDocument.create();const kind=clean(doc.kind).toLowerCase(),title=kind==="quote"?"QUOTE":"INVOICE";
  pdf.setTitle(title+" "+clean(doc.number));pdf.setSubject("STEADYFIX financial document");pdf.setCreator("STEADYFIX CMMS");
  const regular=await pdf.embedFont(StandardFonts.Helvetica),bold=await pdf.embedFont(StandardFonts.HelveticaBold);
- const ink=rgb(.12,.16,.20),muted=rgb(.38,.42,.46),lineColor=rgb(.83,.85,.87),background=rgb(.96,.97,.98);
- const hex=/^#[0-9a-f]{6}$/i.test(settings.doc_color??"")?settings.doc_color.slice(1):"1B2831";
+ const layout=clean((kind==="quote"?settings.quote_layout:settings.invoice_layout)||settings.doc_layout||"classic").toLowerCase();
+ const isModern=layout==="modern",isMinimal=layout==="minimal",isBold=layout==="bold";
+ const ink=rgb(.12,.16,.20),muted=rgb(.38,.42,.46),lineColor=rgb(.83,.85,.87),background=isMinimal?rgb(1,1,1):rgb(.96,.97,.98);
+ const hex=isMinimal?"111111":(/^#[0-9a-f]{6}$/i.test(settings.doc_color??"")?settings.doc_color.slice(1):"1B2831");
  const accent=rgb(parseInt(hex.slice(0,2),16)/255,parseInt(hex.slice(2,4),16)/255,parseInt(hex.slice(4,6),16)/255);
  const currency=clean(doc.currency||settings.currency||"R"),pages:any[]=[];let page:any,y=0;
  const addPage=()=>{page=pdf.addPage([PAGE_W,PAGE_H]);pages.push(page);y=PAGE_H-MARGIN};
@@ -33,13 +35,18 @@ export async function renderDocumentPdf(doc:Record<string,any>,customer:Record<s
  const ensure=(height:number)=>{if(y-height<MARGIN+40)addPage()};
  const paragraph=(v:unknown,x:number,width:number,size=8.5,step=12,font:any=regular,color:any=ink)=>{for(const line of wrapText(v,font,size,width)){if(y<MARGIN+50)addPage();draw(line,x,y,size,font,color);y-=step}};
  addPage();
- draw(settings.label||"STEADYFIX",MARGIN,y,17,bold,accent);y-=16;
- if(settings.subtitle){draw(settings.subtitle,MARGIN,y,8,regular,muted);y-=12}
- for(const v of [settings.address,settings.postal_address,settings.phone,settings.email,settings.website,settings.vat_no?"VAT: "+settings.vat_no:"",settings.reg_no?"Registration: "+settings.reg_no:""])if(v)paragraph(v,MARGIN,250,8,10,regular,muted);
+ const headerText=isModern?rgb(1,1,1):ink,headerMuted=isModern?rgb(.94,.95,.96):muted;
+ if(isModern)page.drawRectangle({x:0,y:PAGE_H-150,width:PAGE_W,height:150,color:accent});
+ draw(settings.label||"STEADYFIX",MARGIN,y,17,bold,isModern?headerText:accent);y-=16;
+ if(settings.subtitle){draw(settings.subtitle,MARGIN,y,8,regular,headerMuted);y-=12}
+ for(const v of [settings.address,settings.postal_address,settings.phone,settings.email,settings.website,settings.vat_no?"VAT: "+settings.vat_no:"",settings.reg_no?"Registration: "+settings.reg_no:""])if(v)paragraph(v,MARGIN,250,8,10,regular,headerMuted);
  const logo=typeof settings.logo==="string"?settings.logo:"";
  if(logo.startsWith("data:image/")){try{const match=logo.match(/^data:image\/(png|jpeg|jpg);base64,([A-Za-z0-9+/=]+)$/i);if(match&&match[2].length<350000){const bytes=Uint8Array.from(atob(match[2]),c=>c.charCodeAt(0));const img=match[1].toLowerCase()==="png"?await pdf.embedPng(bytes):await pdf.embedJpg(bytes);const scale=Math.min(125/img.width,58/img.height,1);page.drawImage(img,{x:PAGE_W-MARGIN-img.width*scale,y:PAGE_H-MARGIN-img.height*scale,width:img.width*scale,height:img.height*scale})}}catch{/* optional logo */}}
- y-=10;page.drawLine({start:{x:MARGIN,y},end:{x:PAGE_W-MARGIN,y},thickness:1.4,color:accent});y-=28;
- draw(title,MARGIN,y,21,bold,accent);const number=clean(doc.number);draw(number,PAGE_W-MARGIN-bold.widthOfTextAtSize(number,12),y+2,12,bold);y-=25;
+ y-=10;page.drawLine({start:{x:MARGIN,y},end:{x:PAGE_W-MARGIN,y},thickness:isMinimal?.6:1.4,color:isModern?lineColor:accent});y-=28;
+ const number=clean(doc.number),titleSize=isBold?23:21;
+ if(isBold){page.drawRectangle({x:MARGIN-4,y:y-8,width:PAGE_W-MARGIN*2+8,height:38,color:accent});draw(title,MARGIN,y,titleSize,bold,rgb(1,1,1));draw(number,PAGE_W-MARGIN-bold.widthOfTextAtSize(number,12),y+2,12,bold,rgb(1,1,1));}
+ else{draw(title,MARGIN,y,titleSize,bold,accent);draw(number,PAGE_W-MARGIN-bold.widthOfTextAtSize(number,12),y+2,12,bold)}
+ y-=25;
  const leftX=MARGIN,rightX=PAGE_W/2+12,blockTop=y;
  draw(kind==="quote"?"PREPARED FOR":"BILL TO",leftX,y,7,bold,muted);draw("DOCUMENT DETAILS",rightX,y,7,bold,muted);y-=15;
  const customerLines=[customer.name||doc.customer_name,customer.contact_person?"Attn: "+customer.contact_person:"",customer.address,customer.physical_address,[customer.phone,customer.mobile].filter(Boolean).join(" / "),customer.email,customer.vat_no?"VAT: "+customer.vat_no:""].filter(Boolean);

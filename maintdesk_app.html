@@ -1201,11 +1201,15 @@ async function recordInvoicePayment(id,markFullyPaid=false){
  if(methodRaw===null)return;
  const method=methodRaw.trim().toLowerCase();
  if(!methods.includes(method))return alert('Choose cash, bank_transfer, card, cheque, online or other.');
+ const now=new Date(),paymentToday=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+ const paymentDate=prompt('Payment date (YYYY-MM-DD):',paymentToday);
+ if(paymentDate===null)return;
+ if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(paymentDate)||Number.isNaN(new Date(paymentDate+'T12:00:00').getTime()))return alert('Enter the payment date as YYYY-MM-DD.');
  const reference=prompt('Payment reference (optional):','')??'';
  const note=prompt('Payment note (optional):','')??'';
  const{data,error}=await sb.rpc('record_invoice_payment',{
   p_invoice_id:id,p_amount:amount,p_payment_method:method,
-  p_reference:reference,p_note:note,p_paid_at:new Date().toISOString(),
+  p_reference:reference,p_note:note,p_paid_at:new Date(paymentDate+'T12:00:00').toISOString(),
   p_idempotency_key:crypto.randomUUID()
  });
  if(error)return alert('Could not record payment: '+error.message);

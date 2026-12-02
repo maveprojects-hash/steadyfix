@@ -38,7 +38,7 @@ create or replace function public.record_invoice_payment(
   p_idempotency_key uuid default gen_random_uuid()
 ) returns jsonb
 language plpgsql
-security invoker
+security definer
 set search_path = pg_catalog, public
 as $$
 declare
@@ -57,7 +57,7 @@ begin
   if p_amount is null or round(p_amount, 2) <= 0 then
     raise exception 'Payment amount must be greater than zero';
   end if;
-  if p_payment_method not in ('cash','bank_transfer','card','cheque','online','other') then
+  if p_payment_method is null or p_payment_method not in ('cash','bank_transfer','card','cheque','online','other') then
     raise exception 'Unsupported payment method';
   end if;
   if p_paid_at is null or p_idempotency_key is null then
@@ -82,7 +82,9 @@ begin
   -- amount twice. Reusing a key for different payment data is rejected.
   select * into v_existing
   from public.invoice_payments
-  where idempotency_key = p_idempotency_key;
+  where idempotency_key = p_idempotency_key
+    and company_id = v_company
+    and invoice_id = p_invoice_id;
   if found then
     if v_existing.invoice_id <> p_invoice_id
        or v_existing.amount <> round(p_amount,2)
@@ -139,5 +141,7 @@ begin
 end;
 $$;
 
+-- SECURITY DEFINER is required so clients cannot insert forged receipt rows directly;
+-- the function verifies auth.uid(), company scope, and site scope before writing.
 revoke all on function public.record_invoice_payment(uuid,numeric,text,text,text,timestamptz,uuid) from public, anon;
 grant execute on function public.record_invoice_payment(uuid,numeric,text,text,text,timestamptz,uuid) to authenticated;

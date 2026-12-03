@@ -20,7 +20,7 @@ create or replace function public.auth_company() returns uuid language sql stabl
 create or replace function public.auth_role() returns text language sql stable as
   $$ select current_setting('test.role', true) $$;
 create or replace function public.auth_site_ok(p_site_id uuid) returns boolean language sql stable as
-  $$ select p_site_id = nullif(current_setting('test.site_id', true),'')::uuid $$;
+  $ select p_site_id is null or p_site_id = nullif(current_setting('test.site_id', true),'')::uuid $;
 
 create table public.documents (
   id uuid primary key default gen_random_uuid(),
@@ -81,6 +81,7 @@ Q2='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 Q3='cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 Q4='dddddddd-dddd-4ddd-8ddd-dddddddddddd'
 Q5='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+Q6='ffffffff-ffff-4fff-8fff-ffffffffffff'
 
 "${PSQL[@]}" <<SQL
 insert into public.documents(id,company_id,site_id,kind,number,customer_id,customer_name,status,currency,vat_rate,lines,notes,subtotal,vat_amount,total,reference,sales_rep,discount_pct,discount_amount,paid_amount)
@@ -89,7 +90,8 @@ values
  ('$Q2','$COMPANY','$SITE','quote','Q-002','$CUSTOMER','Test customer','draft','ZAR',15,'[{"d":"Preventive maintenance","q":2,"p":50,"x":0}]','Concurrent fixture notes',100,15,115,'REF-002','Test sales rep',5,5,0),
  ('$Q3','$COMPANY','$SITE','quote','Q-003','$CUSTOMER','Test customer','draft','ZAR',15,'[{"d":"Preventive maintenance","q":2,"p":50,"x":0}]','Conflict fixture notes',100,15,115,'REF-003','Test sales rep',5,5,0),
  ('$Q4','$OTHER_COMPANY','$SITE','quote','Q-004','$CUSTOMER','Other tenant','draft','ZAR',15,'[{"d":"Preventive maintenance","q":2,"p":50,"x":0}]','Other tenant notes',100,15,115,'REF-004','Other sales rep',5,5,0),
- ('$Q5','$COMPANY','$OTHER_SITE','quote','Q-005','$CUSTOMER','Other site','draft','ZAR',15,'[{"d":"Preventive maintenance","q":2,"p":50,"x":0}]','Other site notes',100,15,115,'REF-005','Other sales rep',5,5,0);
+ ('$Q5','$COMPANY','$OTHER_SITE','quote','Q-005','$CUSTOMER','Other site','draft','ZAR',15,'[{"d":"Preventive maintenance","q":2,"p":50,"x":0}]','Other site notes',100,15,115,'REF-005','Other sales rep',5,5,0),
+ ('$Q6','$COMPANY',null,'quote','Q-006','$CUSTOMER','Company-level customer','draft','ZAR',15,'[{"d":"Company-level maintenance","q":1,"p":100,"x":0}]','Null-site conversion fixture',100,15,115,'REF-006','Test sales rep',0,0,0);
 SQL
 
 auth_call() {
@@ -175,4 +177,11 @@ if auth_call "$Q5" "INV-005" >"$TMP/site" 2>&1; then
   echo "Expected site authorization guard to fail" >&2
   exit 1
 fi
-echo "Quote conversion PostgreSQL regression: PASS (idempotency, concurrency, rollback, missing-role, tenant/site guards)"
+# Company-level quotes with site_id NULL must convert and update atomically too.
+if ! null_site_result="$(auth_call "$Q6" "INV-006" 2>&1)"; then
+  echo "Company-level null-site quote conversion failed: $null_site_result" >&2
+  exit 1
+fi
+null_site_state="$("${PSQL[@]}" -Atc "select q.status||'|'||coalesce(i.site_id::text,'NULL') from public.documents q join public.documents i on i.converted_from=q.id and i.kind='invoice' where q.id='$Q6' and q.kind='quote'")"
+[[ "$null_site_state" == "accepted|NULL" ]] || { echo "Null-site quote conversion state mismatch: $null_site_state"; exit 1; }
+echo "Quote conversion PostgreSQL regression: PASS (idempotency, concurrency, rollback, missing-role, tenant/site guards, null-site company quote)"

@@ -20,7 +20,7 @@ create or replace function public.auth_company() returns uuid language sql stabl
 create or replace function public.auth_role() returns text language sql stable as
   $$ select current_setting('test.role', true) $$;
 create or replace function public.auth_site_ok(p_site_id uuid) returns boolean language sql stable as
-  $ select p_site_id is null or p_site_id = nullif(current_setting('test.site_id', true),'')::uuid $;
+  $$ select p_site_id is null or p_site_id = nullif(current_setting('test.site_id', true),'')::uuid $$;
 
 create table public.documents (
   id uuid primary key default gen_random_uuid(),

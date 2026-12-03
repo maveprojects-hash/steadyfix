@@ -169,15 +169,20 @@ as $$
 declare
   v_rpc_owner name;
 begin
-  if (tg_op = 'INSERT' and coalesce(new.paid_amount, 0) <> 0)
-     or (tg_op = 'UPDATE' and new.paid_amount is distinct from old.paid_amount) then
+  if (tg_op = 'INSERT' and new.kind = 'invoice'
+      and (coalesce(new.paid_amount, 0) <> 0 or new.status in ('partial','paid')))
+     or (tg_op = 'UPDATE' and new.kind = 'invoice' and (
+       new.paid_amount is distinct from old.paid_amount
+       or (new.status is distinct from old.status
+           and (old.status in ('partial','paid') or new.status in ('partial','paid')))
+     )) then
     select pg_get_userbyid(p.proowner)
       into v_rpc_owner
     from pg_proc p
     where p.oid = 'public.record_invoice_payment(uuid,numeric,text,text,text,timestamptz,uuid)'::regprocedure;
 
     if v_rpc_owner is null or current_user <> v_rpc_owner then
-      raise exception 'Invoice paid amount must be changed through record_invoice_payment';
+      raise exception 'Invoice payment state must be changed through record_invoice_payment';
     end if;
   end if;
   return new;

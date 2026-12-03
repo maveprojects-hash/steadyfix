@@ -72,6 +72,9 @@ jobs:
       - name: Run Fleet assignment and duplicate-booking PostgreSQL regression
         run: bash tests/test_fleet_assignments.sh
 
+      - name: Run invoice payment ledger and concurrency PostgreSQL regression
+        run: bash tests/test_invoice_payment_ledger.sh
+
       - name: Run device-ingestion PUBLIC privilege PostgreSQL regression
         run: bash tests/test_device_ingest_privileges.sh
 

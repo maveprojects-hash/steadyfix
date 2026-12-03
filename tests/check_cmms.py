@@ -42,6 +42,17 @@ for marker in required_ui:
     if marker not in html:
         raise SystemExit(f"Missing notification UI behavior: {marker}")
 
+# Company-level documents use IS NULL rather than an invalid eq.null PostgREST filter.
+for marker in [
+    "const docSiteFilter=q=>site==null?q.is('site_id',null):q.eq('site_id',site)",
+    "let q=docSiteFilter(sb.from('documents').select('*').eq('company_id',me.company_id))",
+    "docSiteFilter(sb.from('documents').update(row).eq('id',e.id).eq('company_id',me.company_id))",
+    "docSiteFilter(sb.from('documents').update({status:st}).eq('id',id).eq('company_id',me.company_id))",
+    "docSiteFilter(sb.from('documents').delete().eq('id',id).eq('company_id',me.company_id))",
+]:
+    if marker not in html:
+        raise SystemExit(f"Missing null-safe company document scope: {marker}")
+
 migration = next((root / "supabase" / "migrations").glob("*_work_order_notifications.sql"))
 sql = migration.read_text(encoding="utf-8")
 for marker in [
@@ -835,7 +846,7 @@ doc_list_end = html.find("async function invNew(kind)", doc_list_start)
 doc_list_code = html[doc_list_start:doc_list_end]
 for marker in [
     "eq('company_id',me.company_id)",
-    "eq('site_id',site)",
+    "docSiteFilter(sb.from('documents').select('*').eq('company_id',me.company_id))",
     "sb.from('customers').select('*').eq('company_id',me.company_id)",
 ]:
     if marker not in doc_list_code:
@@ -846,12 +857,12 @@ if "eq('company_id',me.company_id)" not in number_code:
 export_start = html.find("async function progDocs()")
 export_end = html.find("async function exportXero()", export_start)
 export_code = html[export_start:export_end]
-for marker in ["eq('company_id',me.company_id)", "eq('site_id',site)", "eq('kind','invoice')"]:
+for marker in ["async function progDocs(){const r=await docSiteFilter(sb.from('documents').select('*').eq('company_id',me.company_id))", "eq('company_id',me.company_id)", "docSiteFilter(", "eq('kind','invoice')"]:
     if marker not in export_code:
         raise SystemExit(f"Invoice accounting export is missing tenant/site scope: {marker}")
 for marker in [
     "const cu=cr.data||[]",
-    "async function exportDocs(kind){const r=await sb.from('documents').select('*').eq('company_id',me.company_id).eq('site_id',site)",
+    "async function exportDocs(kind){const r=await docSiteFilter(sb.from('documents').select('*').eq('company_id',me.company_id))" ,
     "async function exportCust(){const r=await sb.from('customers').select('*').eq('company_id',me.company_id)",
     "async function exportExp(){const r=await sb.from('expenses').select('*').eq('company_id',me.company_id).eq('site_id',site)",
 ]:
@@ -864,13 +875,13 @@ save_doc_start = html.index("async function saveDoc(pr)")
 save_doc_end = html.index("async function toInvoice(", save_doc_start)
 doc_mutations = html[save_doc_start:html.index("function docSheet(d)", save_doc_start)]
 for marker in [
-    ".update(row).eq('id',e.id).eq('company_id',me.company_id).eq('site_id',site)",
+    "docSiteFilter(sb.from('documents').update(row).eq('id',e.id).eq('company_id',me.company_id))",
     "async function setDoc(id,st)",
-    ".update(u).eq('id',id).eq('company_id',me.company_id).eq('site_id',site)",
+    "docSiteFilter(sb.from('documents').update({status:st}).eq('id',id).eq('company_id',me.company_id))",
     "async function dupDoc(id)",
     "d.company_id!==me.company_id||d.site_id!==site",
     "async function delDoc(id)",
-    ".delete().eq('id',id).eq('company_id',me.company_id).eq('site_id',site)",
+    "docSiteFilter(sb.from('documents').delete().eq('id',id).eq('company_id',me.company_id))",
 ]:
     if marker not in doc_mutations:
         raise SystemExit(f"Quote/invoice write is missing company/site scope: {marker}")
@@ -1235,7 +1246,7 @@ for marker in [
     "sb.from('customers').insert(row).select('*').single()",
     "physical_address:g('dc_new_physical')",
     'onclick="addDocClient()"',
-    "async function recordInvoicePayment(id)",
+    "async function recordInvoicePayment(id,markFullyPaid=false)",
     "sb.rpc('record_invoice_payment'",
     'name="cs_quote_layout"',
     'name="cs_invoice_layout"',
@@ -1259,6 +1270,64 @@ payment_sql = payment_migration.read_text(encoding="utf-8").lower()
 for marker in ["record_invoice_payment", "for update", "auth_company()", "auth_site_ok", "payment exceeds the outstanding invoice balance", "revoke all on function", "to authenticated"]:
     if marker.lower() not in payment_sql:
         raise SystemExit("Missing atomic payment database safeguard: " + marker)
+
+print("Client quick-add, partial invoice payments and separate quote/invoice layouts: PASS")
+
+print("Quotes & invoices tenant, validation, atomic conversion and PDF safeguards: PASS")
+
+
+# Invoice payment receipts must be persisted separately from the running paid balance.
+payment_ledger = root / "supabase" / "migrations" / "20261202180000_invoice_payment_ledger.sql"
+if not payment_ledger.exists():
+    raise SystemExit("Missing auditable invoice payment ledger migration")
+ledger_sql = payment_ledger.read_text(encoding="utf-8").lower()
+for marker in [
+    "create table if not exists public.invoice_payments",
+    "enable row level security",
+    "invoice_payments_company_site_read",
+    "auth_company()",
+    "auth_site_ok(site_id)",
+    "idempotency_key uuid not null unique",
+    "payment_method",
+    "paid_at",
+    "recorded_by",
+    "v_existing.note",
+    "v_existing.paid_at",
+    "for update",
+    "security definer",
+    "payment exceeds the outstanding invoice balance",
+    "revoke all on function",
+    "to authenticated",
+    "guard_invoice_paid_amount_ledger",
+    "current_user <> v_rpc_owner",
+    "before insert or update of paid_amount",
+    "invoice paid amount must be changed through record_invoice_payment",
+    "revoke all on function public.guard_invoice_paid_amount_ledger() from public, anon, authenticated",
+]:
+    if marker.lower() not in ledger_sql:
+        raise SystemExit("Missing invoice payment ledger safeguard: " + marker)
+if 'id="dpaid"' in html or "ED.paid_amount=+g('dpaid')" in html:
+    raise SystemExit("Invoice editor must not change paid balances outside the payment ledger")
+for marker in [
+    "p_payment_method:method",
+    "p_reference:reference",
+    "p_note:note",
+    "p_paid_at:paymentPayload.paidAt",
+    "window.__sfInvoicePaymentRetryKeys",
+    "sessionStorage.setItem(retrySlot",
+    "sessionStorage.removeItem(retrySlot)",
+    "crypto.subtle.digest",
+    "pendingRetry.fingerprint",
+    "retryFingerprint",
+    "parsedPaymentDate.getFullYear()",
+    "async function showInvoicePayments(id)",
+    "historyQuery=site==null?historyQuery.is('site_id',null):historyQuery.eq('site_id',site)",
+    "from('invoice_payments')",
+    "btn('Payment history'",
+    "recordInvoicePayment(id,true)",
+]:
+    if marker not in html:
+        raise SystemExit("Missing invoice payment history UI behavior: " + marker)
 
 print("Client quick-add, partial invoice payments and separate quote/invoice layouts: PASS")
 
@@ -1367,6 +1436,8 @@ if "industry_workspaces.js?v=20261130-industry-theme-cache-bust-1" not in html:
     raise SystemExit("Fleet and Logistics workspace asset cache key was not updated")
 if not (root / "tests" / "test_fleet_assignments.sh").exists():
     raise SystemExit("Missing Fleet assignment PostgreSQL regression runner")
+if not (root / "tests" / "test_invoice_payment_ledger.sh").exists():
+    raise SystemExit("Missing invoice payment ledger PostgreSQL regression runner")
 print("Fleet assignment, duplicate-booking, vehicle status and site-scope safeguards: PASS")
 
 

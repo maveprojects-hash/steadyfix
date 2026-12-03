@@ -15,7 +15,7 @@ function makeHarness() {
   html = html.replace(/<script src="industry_workspaces\.js(?:\?[^\"]*)?"><\/script>/, '');
   html = html.replace(
     /aiInit\(\);\s*boot\(\);\s*intro\(\);/,
-    'window.__SF_TEST_API__={docHtml,ovl,shareHtml,buildDocumentPdfBlob,setCompany(v){CS=v;CO=v.label||"STEADYFIX Browser QA";}};',
+    'window.__SF_TEST_API__={docHtml,ovl,shareHtml,buildDocumentPdfBlob,recordInvoicePayment,showInvoicePayments,setCompany(v){CS=v;CO=v.label||"STEADYFIX Browser QA";},setPaymentContext({invoice,companyId,siteId,client}){DOCS=[invoice];me={company_id:companyId};site=siteId;Object.assign(sb,client);window.draw=async()=>{window.__sfDrawCount=(window.__sfDrawCount||0)+1};}};',
   );
   if (!html.includes('window.__SF_TEST_API__')) {
     throw new Error('Could not create document-renderer browser harness from maintdesk_app.html');
@@ -180,6 +180,103 @@ test('quote and invoice previews remain readable at phone and desktop widths in 
       });
     }
   }
+});
+
+test('invoice payment recording and history are tenant/site scoped on phone and desktop', async ({ page }) => {
+  const companyId = 'company-qa';
+  const invoice = {
+    id: 'invoice-qa', kind: 'invoice', company_id: companyId, site_id: 'site-qa',
+    number: 'INV-PAY-QA-001', total: 1000, paid_amount: 250, status: 'partial',
+  };
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setContent(harness, { waitUntil: 'load' });
+  await page.evaluate(() => {
+    window.__sfPromptValues = ['125.50', 'bank_transfer', '2026-12-02', 'BANK-REF-42', 'Deposit'];
+    window.__sfAlerts = [];
+    // page.setContent uses an opaque about:blank origin; production runs on HTTPS.
+    // Supply deterministic Web Crypto primitives so the real retry path is exercised here.
+    Object.defineProperty(window.crypto, 'subtle', { configurable: true, value: { digest: async () => new Uint8Array(32).buffer } });
+    Object.defineProperty(window.crypto, 'randomUUID', { configurable: true, value: () => 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' });
+    window.prompt = () => window.__sfPromptValues.shift() ?? '';
+    window.alert = message => window.__sfAlerts.push(String(message));
+  });
+  await page.evaluate(({ invoiceData, company }) => {
+    window.__sfRpcCalls = [];
+    window.__sfFailFirst = true;
+    const client = {
+      rpc: async (name, payload) => {
+        window.__sfRpcCalls.push({ name, payload });
+        if (window.__sfFailFirst) {
+          window.__sfFailFirst = false;
+          return { data: null, error: { message: 'Network timeout; result unknown' } };
+        }
+        return { data: { payment_id: 'payment-qa', paid_amount: 375.5, balance_due: 624.5, status: 'partial' }, error: null };
+      },
+      from: table => {
+        const filters = [];
+        const query = {
+          select(value) { this.selected = value; return this; },
+          eq(key, value) { filters.push(['eq', key, value]); return this; },
+          is(key, value) { filters.push(['is', key, value]); return this; },
+          order: async (key, options) => {
+            window.__sfHistoryQuery = { table, selected: query.selected, filters, order: [key, options] };
+            return { data: [{ id: 'payment-qa', amount: 125.5, payment_method: 'bank_transfer', reference: 'BANK-REF-42', note: 'Deposit', paid_at: '2026-12-02T10:00:00Z' }], error: null };
+          },
+        };
+        return query;
+      },
+    };
+    window.__SF_TEST_API__._historyClient = { from: client.from };
+    window.__SF_TEST_API__.setPaymentContext({ invoice: invoiceData, companyId: company, siteId: 'site-qa', client });
+  }, { invoiceData: invoice, company: companyId });
+
+  await page.evaluate(() => window.__SF_TEST_API__.recordInvoicePayment('invoice-qa'));
+  let rpcCalls = await page.evaluate(() => window.__sfRpcCalls);
+  expect(rpcCalls).toHaveLength(1);
+  expect(rpcCalls[0].name).toBe('record_invoice_payment');
+  expect(rpcCalls[0].payload).toMatchObject({
+    p_invoice_id: 'invoice-qa', p_amount: 125.5, p_payment_method: 'bank_transfer',
+    p_reference: 'BANK-REF-42', p_note: 'Deposit', p_paid_at: '2026-12-02T12:00:00.000Z',
+  });
+  expect(rpcCalls[0].payload.p_idempotency_key).toMatch(/^[0-9a-f-]{36}$/i);
+  const retryKey = rpcCalls[0].payload.p_idempotency_key;
+  expect((await page.evaluate(() => window.__sfAlerts)).join(' ')).toContain('retry with the same payment details');
+
+  await page.evaluate(() => {
+    window.__sfPromptValues = ['125.50', 'bank_transfer', '2026-12-02', 'BANK-REF-42', 'Deposit'];
+  });
+  await page.evaluate(() => window.__SF_TEST_API__.recordInvoicePayment('invoice-qa'));
+  rpcCalls = await page.evaluate(() => window.__sfRpcCalls);
+  expect(rpcCalls).toHaveLength(2);
+  expect(rpcCalls[1].payload.p_idempotency_key).toBe(retryKey);
+  expect(await page.evaluate(() => window.__sfDrawCount)).toBe(1);
+
+  await page.evaluate(() => window.__SF_TEST_API__.showInvoicePayments('invoice-qa'));
+  const history = await page.evaluate(() => window.__sfHistoryQuery);
+  expect(history.table).toBe('invoice_payments');
+  expect(history.filters).toContainEqual(['eq', 'company_id', companyId]);
+  expect(history.filters).toContainEqual(['eq', 'site_id', 'site-qa']);
+  await expect(page.locator('#pv')).toContainText('Payment history · INV-PAY-QA-001');
+  await expect(page.locator('#pv')).toContainText('BANK-REF-42');
+  await expect(page.locator('#pv')).toContainText('Deposit');
+
+  const nullSiteInvoice = { ...invoice, id: 'invoice-null-site', site_id: null };
+  await page.evaluate(({ invoiceData, company }) => {
+    window.__SF_TEST_API__.setPaymentContext({ invoice: invoiceData, companyId: company, siteId: null, client: window.__SF_TEST_API__._historyClient });
+  }, { invoiceData: nullSiteInvoice, company: companyId });
+  await page.evaluate(() => window.__SF_TEST_API__.showInvoicePayments('invoice-null-site'));
+  const nullHistory = await page.evaluate(() => window.__sfHistoryQuery);
+  expect(nullHistory.filters).toContainEqual(['is', 'site_id', null]);
+  expect(nullHistory.filters).not.toContainEqual(['eq', 'site_id', null]);
+
+  const mobileOverlay = await page.locator('#pv').evaluate(el => ({ width: el.clientWidth, scrollWidth: el.scrollWidth }));
+  expect(mobileOverlay.width).toBe(390);
+  expect(mobileOverlay.scrollWidth).toBeLessThanOrEqual(mobileOverlay.width + 2);
+
+  await page.setViewportSize({ width: 1365, height: 900 });
+  const overlay = await page.locator('#pv').evaluate(el => ({ width: el.clientWidth, scrollWidth: el.scrollWidth }));
+  expect(overlay.width).toBeGreaterThan(1000);
+  expect(overlay.scrollWidth).toBeLessThanOrEqual(overlay.width + 2);
 });
 
 test('PDF download and mocked Web Share API handoff contain a rendered non-blank page', async ({ page }) => {

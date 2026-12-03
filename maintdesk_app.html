@@ -1076,6 +1076,7 @@ async function shareHtml(html,fname,subject,text,to){
   el.style.cssText='position:absolute;left:0;top:0;width:794px;min-height:1123px;background:#fff;color:#111;z-index:2147483647;pointer-events:none;display:block;visibility:visible;opacity:1;overflow:visible;contain:none';
   el.innerHTML=html;
   document.body.appendChild(el);
+  applyPdfTableLayout(el);
   if(document.fonts&&document.fonts.ready)await document.fonts.ready;
   const imgs=Array.from(el.querySelectorAll('img'));
   await Promise.all(imgs.map(img=>img.complete?Promise.resolve():new Promise(resolve=>{img.onload=resolve;img.onerror=resolve;setTimeout(resolve,5000)})));
@@ -1193,6 +1194,12 @@ async function toInvoice(id){const q=DOCS.find(x=>x.id==id);if(!q||q.company_id!
 async function delDoc(id){const d=DOCS.find(x=>x.id==id);if(!d||d.company_id!==me.company_id||d.site_id!==site)return alert('Document unavailable for the active company and site.');if(!confirm('Delete this document?'))return;const{error}=await sb.from('documents').delete().eq('id',id).eq('company_id',me.company_id).eq('site_id',site);error?alert(error.message):draw()}
 function docSheet(d){const c=CUST.find(x=>x.id==d.customer_id)||{};return docHtml(d,c)}
 function printDoc(id){const d=DOCS.find(x=>x.id==id);if(!d||d.company_id!==me.company_id||d.site_id!==site)return alert('Document unavailable or outside your company.');sheetPrint(docSheet(d))}
+function applyPdfTableLayout(el){
+ el.classList.add('sf-pdf-render');
+ const style=document.createElement('style');
+ style.textContent='.sf-pdf-render .dx .dxt2{display:table!important;width:100%!important;table-layout:fixed!important;border-collapse:collapse!important}.sf-pdf-render .dx .dxt2 tr{display:table-row!important}.sf-pdf-render .dx .dxt2 th,.sf-pdf-render .dx .dxt2 td{display:table-cell!important;vertical-align:top!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:break-word!important}.sf-pdf-render .dx .dxt2 td:not(:first-child)::before{content:none!important;display:none!important}.sf-pdf-render .dx .dxt2 td:first-child{display:table-cell!important;grid-column:auto!important}.sf-pdf-render .dx .dxt2 .r{text-align:right!important}';
+ el.appendChild(style);
+}
 async function buildDocumentPdfBlob(html){
  let el=null;
  try{
@@ -1201,7 +1208,7 @@ async function buildDocumentPdfBlob(html){
   if(typeof window.html2pdf!=='function')throw new Error('The PDF library did not load.');
   el=document.createElement('div');el.setAttribute('aria-hidden','true');
   el.style.cssText='position:absolute;left:0;top:0;width:794px;min-height:1123px;background:#fff;color:#111;z-index:2147483647;pointer-events:none;display:block;visibility:visible;opacity:1;overflow:visible;contain:none';
-  el.innerHTML=html;document.body.appendChild(el);
+  el.innerHTML=html;document.body.appendChild(el);applyPdfTableLayout(el);
   if(document.fonts&&document.fonts.ready)await document.fonts.ready;
   const imgs=Array.from(el.querySelectorAll('img'));
   await Promise.all(imgs.map(img=>img.complete?Promise.resolve():new Promise(resolve=>{img.onload=resolve;img.onerror=resolve;setTimeout(resolve,5000)})));

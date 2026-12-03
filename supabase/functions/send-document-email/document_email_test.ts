@@ -1,5 +1,5 @@
 import { PDFDocument } from "npm:pdf-lib@1.17.1";
-import { renderDocumentPdf } from "../supabase/functions/send-document-email/index.ts";
+import { renderDocumentPdf } from "./index.ts";
 
 Deno.test("email PDF is rendered from authorised document data and opens as a valid PDF", async () => {
   const document = {

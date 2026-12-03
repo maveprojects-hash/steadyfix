@@ -10,7 +10,7 @@ async function extractPdfText(bytes: Uint8Array) {
     for (let pageNumber = 1; pageNumber <= parsed.numPages; pageNumber++) {
       const page = await parsed.getPage(pageNumber);
       const content = await page.getTextContent();
-      pages.push(content.items.map(item => "str" in item ? item.str : "").join(" "));
+      pages.push(content.items.map((item: { str?: string }) => item.str ?? "").join(" "));
     }
     return pages.join(" ");
   } finally {

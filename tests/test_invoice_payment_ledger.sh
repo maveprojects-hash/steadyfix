@@ -73,6 +73,8 @@ paid="$(psql "$DATABASE_URL" -Atc "select paid_amount from public.documents wher
 rows="$(psql "$DATABASE_URL" -Atc "select count(*) from public.invoice_payments where invoice_id='$I1'")"
 [[ "$paid" == "40.00" && "$rows" == "1" ]] || { echo "Retry double-recorded payment"; exit 1; }
 if auth_sql "$COMPANY" "$SITE" "update public.documents set paid_amount=41 where id='$I1';" >"$TMP/direct-paid-balance" 2>&1; then echo "Direct invoice paid_amount update unexpectedly succeeded"; exit 1; fi
+if auth_sql "$COMPANY" "$SITE" "update public.documents set status='paid' where id='$I1';" >"$TMP/direct-paid-status" 2>&1; then echo "Direct invoice status transition to paid unexpectedly succeeded"; exit 1; fi
+if auth_sql "$COMPANY" "$SITE" "update public.documents set status='sent' where id='$I1';" >"$TMP/direct-partial-reversal" 2>&1; then echo "Direct invoice partial-payment status reversal unexpectedly succeeded"; exit 1; fi
 for payload in \
  "'$I1',41,'bank_transfer','REF-1','Deposit','2026-12-01T10:00:00Z','$KEY1'" \
  "'$I1',40,'bank_transfer','REF-1','Changed','2026-12-01T10:00:00Z','$KEY1'" \

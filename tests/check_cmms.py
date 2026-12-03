@@ -238,6 +238,46 @@ for marker in [
     if marker.lower() not in comm_sql:
         raise SystemExit(f"Missing communication database safeguard: {marker}")
 
+# Quote and invoice email delivery must use the authenticated provider-backed function.
+email_function = root / "supabase" / "functions" / "send-document-email" / "index.ts"
+if not email_function.exists():
+    raise SystemExit("Missing authenticated document email Edge Function")
+email_code = email_function.read_text(encoding="utf-8")
+email_pdf_test = root / "supabase" / "functions" / "send-document-email" / "document_email_test.ts"
+if not email_pdf_test.exists():
+    raise SystemExit("Missing server-rendered document PDF regression tests")
+for marker in [
+    "supabase.auth.getUser()",
+    '.includes(profile.role)',
+    '.eq("company_id",profile.company_id)',
+    '.eq("site_id",requestedSiteId)',
+    '.rpc("auth_site_ok",{sid:document.site_id})',
+    '.from("documents")',
+    '.from("customers")',
+    "RESEND_API_KEY",
+    "DOCUMENT_EMAIL_FROM",
+    "api.resend.com/emails",
+    "attachments:[",
+    "Idempotency-Key",
+    "renderDocumentPdf",
+    "npm:pdf-lib@1.17.1",
+    '.from("documents").select("*")',
+    '.from("company_settings").select("*")',
+    "attachment_source:\"server-rendered-authorised-document\"",
+    "canonicalRequest",
+    '"pdf_base64" in body',
+]:
+    if marker not in email_code:
+        raise SystemExit(f"Missing document email security/delivery behavior: {marker}")
+for marker in [
+    "async function buildDocumentPdfBlob",
+    "sb.functions.invoke('send-document-email'",
+    "document_id:d.id",
+    "site_id:d.site_id??null",
+]:
+    if marker not in html:
+        raise SystemExit(f"Missing quote/invoice email client integration: {marker}")
+
 # Layout regression guards: assistant access stays centred and company home remains responsive.
 for marker in [
     "left:50%;right:auto",
@@ -1188,6 +1228,40 @@ for marker in [
 ]:
     if marker not in html:
         raise SystemExit("Quotes & invoices release guard missing: " + marker)
+# Client creation, payment recording and independent document templates.
+for marker in [
+    "function addDocClient()",
+    "async function saveDocClient()",
+    "sb.from('customers').insert(row).select('*').single()",
+    "physical_address:g('dc_new_physical')",
+    'onclick="addDocClient()"',
+    "async function recordInvoicePayment(id)",
+    "sb.rpc('record_invoice_payment'",
+    'name="cs_quote_layout"',
+    'name="cs_invoice_layout"',
+    "CS.invoice_layout",
+    "CS.quote_layout",
+]:
+    if marker not in html:
+        raise SystemExit("Missing Quotes & Invoices workflow: " + marker)
+
+layout_migration = root / "supabase" / "migrations" / "20261201150000_separate_quote_invoice_layout_preferences.sql"
+if not layout_migration.exists():
+    raise SystemExit("Missing separate quote/invoice layout preferences migration")
+layout_sql = layout_migration.read_text(encoding="utf-8")
+for marker in ["quote_layout", "invoice_layout", "classic", "modern", "minimal", "bold"]:
+    if marker not in layout_sql:
+        raise SystemExit("Missing document layout schema setting: " + marker)
+payment_migration = root / "supabase" / "migrations" / "20261201160000_record_invoice_payment_rpc.sql"
+if not payment_migration.exists():
+    raise SystemExit("Missing atomic invoice payment RPC migration")
+payment_sql = payment_migration.read_text(encoding="utf-8").lower()
+for marker in ["record_invoice_payment", "for update", "auth_company()", "auth_site_ok", "payment exceeds the outstanding invoice balance", "revoke all on function", "to authenticated"]:
+    if marker.lower() not in payment_sql:
+        raise SystemExit("Missing atomic payment database safeguard: " + marker)
+
+print("Client quick-add, partial invoice payments and separate quote/invoice layouts: PASS")
+
 print("Quotes & invoices tenant, validation, atomic conversion and PDF safeguards: PASS")
 
 

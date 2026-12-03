@@ -191,6 +191,6 @@ $$;
 
 drop trigger if exists documents_guard_invoice_paid_amount_ledger on public.documents;
 create trigger documents_guard_invoice_paid_amount_ledger
-before insert or update of paid_amount on public.documents
+before insert or update of paid_amount, status on public.documents
 for each row execute function public.guard_invoice_paid_amount_ledger();
 revoke all on function public.guard_invoice_paid_amount_ledger() from public, anon, authenticated;

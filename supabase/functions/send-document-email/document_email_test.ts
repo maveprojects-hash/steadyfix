@@ -1,5 +1,21 @@
 import { PDFDocument } from "npm:pdf-lib@1.17.1";
+import * as pdfjsLib from "npm:pdfjs-dist@3.11.174/legacy/build/pdf.js";
 import { renderDocumentPdf } from "./index.ts";
+
+async function extractPdfText(bytes: Uint8Array) {
+  const parsed = await pdfjsLib.getDocument({ data: bytes, disableFontFace: true, useSystemFonts: true, isEvalSupported: false }).promise;
+  try {
+    const pages: string[] = [];
+    for (let pageNumber = 1; pageNumber <= parsed.numPages; pageNumber++) {
+      const page = await parsed.getPage(pageNumber);
+      const content = await page.getTextContent();
+      pages.push(content.items.map(item => "str" in item ? item.str : "").join(" "));
+    }
+    return pages.join("\\n");
+  } finally {
+    await parsed.destroy();
+  }
+}
 
 Deno.test("email PDF is rendered from authorised document data and opens as a valid PDF", async () => {
   const document = {
@@ -49,6 +65,23 @@ Deno.test("email PDF is rendered from authorised document data and opens as a va
   }
   if (parsed.getPageCount() !== 1) {
     throw new Error("Short invoice should render as one page");
+  }
+  const text = await extractPdfText(bytes);
+  for (const marker of [
+    "INV-TEST-100",
+    "Example Customer",
+    "Preventive maintenance and service labour",
+    "Replacement filter and consumables",
+    "Paid to date",
+    "R250.00",
+    "Balance due",
+    "R1006.38",
+    "R1256.38",
+    "Please use the invoice number as your payment reference.",
+  ]) {
+    if (!text.includes(marker)) {
+      throw new Error("Server-rendered invoice PDF is missing expected content: " + marker);
+    }
   }
 });
 
@@ -104,6 +137,10 @@ Deno.test("server email renderer accepts all four saved layouts for quotes and i
       const parsed = await PDFDocument.load(bytes);
       if (parsed.getPageCount() !== 1) throw new Error(kind + " " + layout + " did not render as one page");
       if (!parsed.getTitle()?.includes(layout.toUpperCase())) throw new Error("Unexpected title for " + kind + " " + layout);
+      const text = await extractPdfText(bytes);
+      for (const marker of [kind.toUpperCase() + "-" + layout.toUpperCase(), "Template Test Customer", "Template acceptance service", "R115.00"]) {
+        if (!text.includes(marker)) throw new Error(kind + " " + layout + " PDF is missing expected content: " + marker);
+      }
     }
   }
 });

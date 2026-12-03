@@ -1195,10 +1195,22 @@ async function delDoc(id){const d=DOCS.find(x=>x.id==id);if(!d||d.company_id!==m
 function docSheet(d){const c=CUST.find(x=>x.id==d.customer_id)||{};return docHtml(d,c)}
 function printDoc(id){const d=DOCS.find(x=>x.id==id);if(!d||d.company_id!==me.company_id||d.site_id!==site)return alert('Document unavailable or outside your company.');sheetPrint(docSheet(d))}
 function applyPdfTableLayout(el){
- el.classList.add('sf-pdf-render');
- const style=document.createElement('style');
- style.textContent='.sf-pdf-render .dx .dxt2{display:table!important;width:100%!important;table-layout:fixed!important;border-collapse:collapse!important}.sf-pdf-render .dx .dxt2 tr{display:table-row!important}.sf-pdf-render .dx .dxt2 th,.sf-pdf-render .dx .dxt2 td{display:table-cell!important;vertical-align:top!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:break-word!important}.sf-pdf-render .dx .dxt2 td:not(:first-child)::before{content:none!important;display:none!important}.sf-pdf-render .dx .dxt2 td:first-child{display:table-cell!important;grid-column:auto!important}.sf-pdf-render .dx .dxt2 .r{text-align:right!important}';
- el.appendChild(style);
+ const tables=el.querySelectorAll('.dxt2');
+ tables.forEach(table=>{
+  table.removeAttribute('style');
+  table.style.setProperty('display','table','important');
+  table.style.setProperty('width','100%','important');
+  table.style.setProperty('table-layout','fixed','important');
+  table.querySelectorAll('tr').forEach(row=>row.style.setProperty('display','table-row','important'));
+  table.querySelectorAll('th,td').forEach(cell=>{
+   cell.style.setProperty('display','table-cell','important');
+   cell.style.setProperty('vertical-align','top','important');
+   cell.style.setProperty('white-space','normal','important');
+   cell.style.setProperty('overflow-wrap','anywhere','important');
+   cell.style.setProperty('word-break','break-word','important');
+   cell.removeAttribute('data-label');
+  });
+ });
 }
 async function buildDocumentPdfBlob(html){
  let el=null;

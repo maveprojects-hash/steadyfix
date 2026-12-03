@@ -3,7 +3,8 @@ import * as pdfjsLib from "npm:pdfjs-dist@3.11.174/legacy/build/pdf.js";
 import { renderDocumentPdf } from "./index.ts";
 
 async function extractPdfText(bytes: Uint8Array) {
-  const parsed = await pdfjsLib.getDocument({ data: bytes, disableFontFace: true, useSystemFonts: true, isEvalSupported: false }).promise;
+  const pdfjs = (pdfjsLib as any).default ?? pdfjsLib;
+  const parsed = await pdfjs.getDocument({ data: bytes, disableFontFace: true, useSystemFonts: true, isEvalSupported: false }).promise;
   try {
     const pages: string[] = [];
     for (let pageNumber = 1; pageNumber <= parsed.numPages; pageNumber++) {

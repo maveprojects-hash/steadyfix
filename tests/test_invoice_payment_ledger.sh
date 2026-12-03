@@ -103,11 +103,11 @@ create or replace function public.test_pause_invoice_payment() returns trigger l
 create trigger aaa_test_pause_invoice_payment before insert on public.invoice_payments for each row execute function public.test_pause_invoice_payment();
 SQL
 (
- auth_sql "$COMPANY" "$SITE" "select public.record_invoice_payment('$I3',60,'cash',null,'Concurrent A',now(),'aaaaaaaa-0000-4000-8000-000000000005');" >"$TMP/a" 2>&1 && echo success >"$TMP/a-result" || echo failed >"$TMP/a-result"
+ auth_sql "$COMPANY" "$SITE" "select public.record_invoice_payment('$I3',60,'cash',null,'Concurrent A',now(),'aaaaaaaa-0000-4000-8000-000000000006');" >"$TMP/a" 2>&1 && echo success >"$TMP/a-result" || echo failed >"$TMP/a-result"
 ) &
 PA=$!
 (
- auth_sql "$COMPANY" "$SITE" "select public.record_invoice_payment('$I3',60,'cash',null,'Concurrent B',now(),'aaaaaaaa-0000-4000-8000-000000000006');" >"$TMP/b" 2>&1 && echo success >"$TMP/b-result" || echo failed >"$TMP/b-result"
+ auth_sql "$COMPANY" "$SITE" "select public.record_invoice_payment('$I3',60,'cash',null,'Concurrent B',now(),'aaaaaaaa-0000-4000-8000-000000000007');" >"$TMP/b" 2>&1 && echo success >"$TMP/b-result" || echo failed >"$TMP/b-result"
 ) &
 PB=$!
 wait "$PA"; wait "$PB"

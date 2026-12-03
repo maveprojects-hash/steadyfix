@@ -1300,8 +1300,8 @@ for marker in [
     "to authenticated",
     "guard_invoice_paid_amount_ledger",
     "current_user <> v_rpc_owner",
-    "before insert or update of paid_amount",
-    "invoice paid amount must be changed through record_invoice_payment",
+    "before insert or update of paid_amount, status",
+    "invoice payment state must be changed through record_invoice_payment",
     "revoke all on function public.guard_invoice_paid_amount_ledger() from public, anon, authenticated",
 ]:
     if marker.lower() not in ledger_sql:

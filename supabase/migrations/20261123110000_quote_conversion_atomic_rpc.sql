@@ -81,7 +81,9 @@ begin
 
   update public.documents
   set status = 'accepted'
-  where id = v_quote.id and company_id = v_company and kind = 'quote';
+  where id = v_quote.id and company_id = v_company
+    and site_id is not distinct from v_quote.site_id
+    and kind = 'quote';
 
   if not found then
     raise exception 'Quote state could not be updated; conversion rolled back';

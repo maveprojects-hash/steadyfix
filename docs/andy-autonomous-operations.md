@@ -453,3 +453,18 @@ The disposable PostgreSQL test now launches two independent `psql` sessions conc
 GitHub Actions run #1974 (run ID 48575158845) passed on commit `fa838541f72d966a5094a15b29585b17497837c7`; all 18 substantive quality/browser steps passed, including the Andy monitoring and tenant-isolation regression.
 
 **Boundary:** this is a two-session concurrency regression against disposable PostgreSQL, not a hosted Supabase worker-authentication test, not a high-volume/load test, and not evidence that production grants or credentials are ready. The worker remains a simulated `SET ROLE` principal. The next gate is a separately provisioned isolated Supabase project and real dedicated worker identity, with effective grants and credential lifecycle verified. No production resource was changed.
+
+### Hosted sandbox worker-grant qualification — 2026-12-10
+
+A disposable Supabase project, **STEADYFIX Andy Operations Sandbox** (`tkutnxashjtotzvygpjf`), is active in `eu-central-1` and contains synthetic fixtures only. No production customer data or production secrets were copied.
+
+The latest sandbox migration, `tighten_andy_worker_column_insert_grants`, removes broad table-level INSERT from the simulated worker and grants INSERT only on the reviewed columns:
+- `andy_monitor_checks(check_key, scope_type, status, summary)`
+- `andy_incidents(scope_type, fingerprint, check_key, severity, title)`
+- `andy_incident_events(incident_id, event_type, summary)`
+
+Effective catalog/privilege checks confirmed that the worker remains NOLOGIN, non-superuser, non-createdb, non-createrole, non-inheriting, non-replication, and without BYPASSRLS or membership in `service_role`. It has no table-level INSERT on the monitoring tables; it cannot insert incident `resolved_at` or `status`, cannot update incident title, and cannot insert event metadata. Repeat-observation updates remain limited to the approved repeat metadata columns.
+
+The same code commit, `2b1dce2a9829282cbc8dc1c66f17672f87a2673a`, passed GitHub Actions run #1990 (run ID `48594803760`). The run completed all 18 substantive quality/browser checks, including Andy monitoring/tenant isolation, quote conversion, stock concurrency, Logistics, Fleet, device-ingestion privileges, PDF download/native-share browser tests, and purchase/work-order integrity guards.
+
+**Qualification:** this is stronger hosted-database grant evidence than the disposable PostgreSQL `SET ROLE` fixture, but it is still a non-login role simulation, not proof of an authenticated worker session or real credential lifecycle. No Edge Function, scheduler, worker login, secret, or production object was created. Scheduler/worker separation, secure credential issuance/rotation/revocation, kill-switch execution, alert routing, and restart/recovery tests remain open gates. Production remains untouched and PR #128 remains draft/unmerged.

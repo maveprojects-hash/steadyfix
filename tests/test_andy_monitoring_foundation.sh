@@ -310,4 +310,31 @@ END
 \$\$;
 reset role;
 SQL
-echo "Andy monitoring PostgreSQL/RLS regression: PASS"
+
+# Two independent sessions deliver the same fingerprint concurrently. One inserts;
+# the other must take the conflict path and increment only repeat metadata.
+concurrent_sql="SET ROLE andy_monitor_worker;
+INSERT INTO public.andy_incidents(scope_type,fingerprint,check_key,severity,title)
+VALUES ('platform','worker-concurrent-repeat-0001','document-delivery','warning','Concurrent test seed')
+ON CONFLICT (
+  scope_type,
+  (coalesce(company_id, '00000000-0000-0000-0000-000000000000'::uuid)),
+  (coalesce(site_id, '00000000-0000-0000-0000-000000000000'::uuid)),
+  fingerprint
+)
+DO UPDATE SET
+  occurrence_count = public.andy_incidents.occurrence_count + 1,
+  last_seen_at = greatest(public.andy_incidents.last_seen_at, excluded.last_seen_at);"
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -X -c "$concurrent_sql" &
+pid_one=$!
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -X -c "$concurrent_sql" &
+pid_two=$!
+wait "$pid_one"
+wait "$pid_two"
+concurrent_count="$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -X -Atc "SELECT occurrence_count FROM public.andy_incidents WHERE fingerprint='worker-concurrent-repeat-0001'")"
+if [[ "$concurrent_count" != "2" ]]; then
+  echo "Expected exactly 2 concurrent observations, got: $concurrent_count" >&2
+  exit 1
+fi
+
+echo "Andy monitoring PostgreSQL/RLS and concurrent repeat-upsert regression: PASS"

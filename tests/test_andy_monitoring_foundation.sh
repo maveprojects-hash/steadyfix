@@ -83,7 +83,7 @@ END
 reset role;
 
 -- Parent incidents cannot be deleted while append-only history references them.
-DO $andy_parent_delete$
+DO \$andy_parent_delete\$
 BEGIN
   BEGIN
     DELETE FROM public.andy_incidents
@@ -92,7 +92,7 @@ BEGIN
   EXCEPTION WHEN foreign_key_violation THEN NULL;
   END;
 END
-$andy_parent_delete$;
+\$andy_parent_delete\$;
 
 -- Tenant A sees only its own tenant incident and no platform or Tenant B incident.
 set role authenticated;

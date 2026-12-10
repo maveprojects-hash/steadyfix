@@ -78,9 +78,8 @@ ON CONFLICT DO NOTHING;
 SET ROLE andy_monitor_worker;
 INSERT INTO public.andy_monitor_checks(check_key,scope_type,status,summary)
 VALUES ('db-connectivity','platform','healthy','Synthetic worker positive test');
-INSERT INTO public.andy_incidents(scope_type,company_id,site_id,fingerprint,check_key,severity,title)
-VALUES ('tenant','11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-        'worker-tenant-incident-0001','document-delivery','warning','Synthetic worker incident');
+INSERT INTO public.andy_incidents(scope_type,fingerprint,check_key,severity,title)
+VALUES ('platform','worker-platform-incident-0001','document-delivery','warning','Synthetic worker incident');
 INSERT INTO public.andy_incident_events(incident_id,event_type,summary)
 VALUES ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','detected','Synthetic worker event');
 DO \$\$

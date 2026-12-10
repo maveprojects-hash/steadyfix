@@ -62,6 +62,21 @@ DROP POLICY IF EXISTS andy_worker_incidents_insert ON public.andy_incidents;
 CREATE POLICY andy_worker_incidents_insert ON public.andy_incidents
   FOR INSERT TO andy_monitor_worker
   WITH CHECK (check_key IN ('db-connectivity','document-delivery'));
+-- Repeat-observation prototype: expose only conflict-key metadata and the two
+-- mutable counters/timestamps. Lifecycle and descriptive fields remain ungrantable.
+GRANT SELECT (id,scope_type,company_id,site_id,fingerprint,check_key,last_seen_at,occurrence_count)
+  ON public.andy_incidents TO andy_monitor_worker;
+GRANT UPDATE (last_seen_at,occurrence_count)
+  ON public.andy_incidents TO andy_monitor_worker;
+DROP POLICY IF EXISTS andy_worker_incidents_repeat_read ON public.andy_incidents;
+CREATE POLICY andy_worker_incidents_repeat_read ON public.andy_incidents
+  FOR SELECT TO andy_monitor_worker
+  USING (check_key IN ('db-connectivity','document-delivery'));
+DROP POLICY IF EXISTS andy_worker_incidents_repeat_update ON public.andy_incidents;
+CREATE POLICY andy_worker_incidents_repeat_update ON public.andy_incidents
+  FOR UPDATE TO andy_monitor_worker
+  USING (check_key IN ('db-connectivity','document-delivery'))
+  WITH CHECK (check_key IN ('db-connectivity','document-delivery'));
 DROP POLICY IF EXISTS andy_worker_events_insert ON public.andy_incident_events;
 CREATE POLICY andy_worker_events_insert ON public.andy_incident_events
   FOR INSERT TO andy_monitor_worker
@@ -80,6 +95,30 @@ INSERT INTO public.andy_monitor_checks(check_key,scope_type,status,summary)
 VALUES ('db-connectivity','platform','healthy','Synthetic worker positive test');
 INSERT INTO public.andy_incidents(scope_type,fingerprint,check_key,severity,title)
 VALUES ('platform','worker-platform-incident-0001','document-delivery','warning','Synthetic worker incident');
+-- Same fingerprint must update only repeat metadata, never lifecycle or content.
+INSERT INTO public.andy_incidents(scope_type,fingerprint,check_key,severity,title)
+VALUES ('platform','worker-platform-incident-0001','document-delivery','warning','Ignored replacement title')
+ON CONFLICT (
+  scope_type,
+  (coalesce(company_id, '00000000-0000-0000-0000-000000000000'::uuid)),
+  (coalesce(site_id, '00000000-0000-0000-0000-000000000000'::uuid)),
+  fingerprint
+)
+DO UPDATE SET
+  occurrence_count = public.andy_incidents.occurrence_count + 1,
+  last_seen_at = greatest(public.andy_incidents.last_seen_at, excluded.last_seen_at);
+DO \$worker_repeat_assert\$
+BEGIN
+  IF (SELECT occurrence_count FROM public.andy_incidents
+      WHERE fingerprint='worker-platform-incident-0001') <> 2 THEN
+    RAISE EXCEPTION 'Worker repeat upsert did not increment occurrence_count exactly once';
+  END IF;
+  IF (SELECT title FROM public.andy_incidents
+      WHERE fingerprint='worker-platform-incident-0001') <> 'Synthetic worker incident' THEN
+    RAISE EXCEPTION 'Worker repeat upsert changed incident title';
+  END IF;
+END
+\$worker_repeat_assert\$;
 INSERT INTO public.andy_incident_events(incident_id,event_type,summary)
 VALUES ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','detected','Synthetic worker event');
 DO \$\$

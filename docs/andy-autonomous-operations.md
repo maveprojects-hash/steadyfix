@@ -392,3 +392,19 @@ Also test timeouts, retry exhaustion, database unavailability, partial writes, c
 8. Obtain separate explicit release approval before any production migration, credential, scheduler, or deployment change.
 
 **Stop conditions:** any need for the broad service-role key; any unexplained inherited privilege; any path to personal/customer records; any unverified admin grant/revoke process; any scheduler able to impersonate the worker; or any test that only passes when run as a privileged database owner. On a stop condition, do not work around it by broadening grants. Return to the security design and document the blocker.
+
+
+
+## CI trust-boundary review — current quality workflow (2026-12-10)
+
+Read-only review of `.github/workflows/cmms-quality.yml` on the feature branch:
+
+- The workflow is triggered by pull requests and pushes affecting the listed CMMS, migration, function, test, package, and workflow paths. It is a test workflow, not a recurring production monitor.
+- Workflow-level GitHub token permissions are explicitly `contents: read`.
+- The job provisions a disposable PostgreSQL 16 service with test-only credentials and runs repository regression/browser checks.
+- The workflow currently contains no deployment, production migration, scheduler installation, or production-monitor execution step.
+- No Supabase production key or other privileged runtime credential is referenced in the workflow file reviewed.
+
+**Limits of this review:** inspecting this workflow file does not reveal repository/environment secret values, secret access grants, organization-level policy, external CI integrations, or all workflows/actions configured elsewhere in GitHub. It is not proof that no such secrets or privileged automation exist. Before worker implementation, enumerate repository and organization Actions workflows, environments, deployment protections, reusable workflows, third-party app access, and secret administrators using an authorized administrative review. Do not expose secret values during that review.
+
+**Decision:** keep CI as disposable regression infrastructure only. Do not add production credentials or scheduled monitoring to this workflow. A future worker/scheduler must use the separately reviewed identity boundary and non-production proof gates above.

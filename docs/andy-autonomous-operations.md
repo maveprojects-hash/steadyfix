@@ -425,3 +425,22 @@ The fixture also verifies tenant/platform visibility, tenant/site integrity, ten
 **Important limits:** these are disposable PostgreSQL role simulations using `SET ROLE`, not a real hosted Supabase login, credential, or scheduler integration test. They do not prove secret custody, credential issuance/rotation/revocation, or the hosted platform's effective grants. No production role, credential, scheduler, extension, or migration has been created or changed.
 
 **Deduplication is not yet an implemented worker operation.** The current unique index prevents duplicate incident rows, but an INSERT-only worker receives a uniqueness conflict on a repeated fingerprint; it cannot safely increment `occurrence_count`, refresh `last_seen_at`, or retrieve the existing incident ID. Do not describe this as complete incident upsert/deduplication. Before worker execution, prototype and test a narrowly scoped operation that updates only the repeat-observation fields while preventing changes to fingerprint, scope, severity, status, acknowledgement/resolution fields, or event history. Compare column-level UPDATE grants plus restrictive RLS with a fixed-purpose `SECURITY INVOKER` interface; verify effective privileges and concurrent duplicate delivery using the actual dedicated worker credential in an isolated Supabase project. Do not solve this by granting broad incident UPDATE or by handing the worker `service_role`.
+
+
+### Column-scoped repeat-upsert prototype — CI verified (2026-12-10)
+
+A disposable PostgreSQL prototype now tests a narrower repeat-observation operation for the worker role:
+
+- The worker receives column-level SELECT only for incident identity/scope/fingerprint/check-key and repeat metadata (id, scope_type, company_id, site_id, fingerprint, check_key, last_seen_at, occurrence_count).
+- The worker receives column-level UPDATE only for last_seen_at and occurrence_count; it does not receive table-level UPDATE.
+- A worker-only SELECT/UPDATE RLS policy is limited to the registered check keys in the fixture.
+- A repeated fingerprint is submitted with INSERT ... ON CONFLICT DO UPDATE, incrementing the occurrence count and refreshing the last-seen timestamp.
+- The fixture asserts that the repeat increments the count exactly once and that the original incident title remains unchanged. Existing negative checks continue to reject lifecycle changes, event-history deletion, and access to profile, invoice, WhatsApp, and support-ticket fixture tables.
+
+GitHub Actions run #1967 (run ID 48573039802) passed on commit 809eb419f1e2f0b962cc26d2044f3abfe66d0d9a; all 18 substantive quality/browser checks completed successfully, including the Andy monitoring regression and responsive PDF/native-share browser tests.
+
+**What this proves:** PostgreSQL's column-level grants and RLS can support this narrowly scoped, sequential repeat-upsert pattern in the disposable CI fixture without granting broad incident UPDATE.
+
+**What it does not prove:** this is not a concurrent duplicate-delivery test, not a real hosted Supabase login/credential test, and not proof of the hosted project's effective grants or worker secret custody. It also does not implement or deploy a monitoring worker. The next gate is a concurrency test and a real isolated Supabase permission proof using the dedicated worker identity. If either requires broad table access, service-role credentials, or access to customer data, stop and redesign.
+
+No production migration, role, credential, scheduler, extension, or deployment was created or changed.

@@ -444,3 +444,12 @@ GitHub Actions run #1967 (run ID 48573039802) passed on commit 809eb419f1e2f0b96
 **What it does not prove:** this is not a concurrent duplicate-delivery test, not a real hosted Supabase login/credential test, and not proof of the hosted project's effective grants or worker secret custody. It also does not implement or deploy a monitoring worker. The next gate is a concurrency test and a real isolated Supabase permission proof using the dedicated worker identity. If either requires broad table access, service-role credentials, or access to customer data, stop and redesign.
 
 No production migration, role, credential, scheduler, extension, or deployment was created or changed.
+
+
+### Concurrent repeat-upsert regression — CI verified (2026-12-10)
+
+The disposable PostgreSQL test now launches two independent `psql` sessions concurrently with the same registered platform incident fingerprint. Both execute the same column-scoped `INSERT ... ON CONFLICT DO UPDATE` operation. The test waits for both sessions and asserts the final `occurrence_count` is exactly 2. This exercises PostgreSQL's unique-conflict serialization for this fixture and catches a lost increment or duplicate-row outcome.
+
+GitHub Actions run #1974 (run ID 48575158845) passed on commit `fa838541f72d966a5094a15b29585b17497837c7`; all 18 substantive quality/browser steps passed, including the Andy monitoring and tenant-isolation regression.
+
+**Boundary:** this is a two-session concurrency regression against disposable PostgreSQL, not a hosted Supabase worker-authentication test, not a high-volume/load test, and not evidence that production grants or credentials are ready. The worker remains a simulated `SET ROLE` principal. The next gate is a separately provisioned isolated Supabase project and real dedicated worker identity, with effective grants and credential lifecycle verified. No production resource was changed.

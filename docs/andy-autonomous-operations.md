@@ -497,3 +497,22 @@ Therefore the current tool-supported deployment path cannot yet prove the desire
 **Architecture gate:** evaluate a separately managed worker runtime/credential store that can hold a narrowly scoped database credential, or design an explicitly authenticated fixed-purpose interface that does not rely on broad service-role access. Any chosen approach must prove credential custody, rotation, revocation, replay protection, scheduler separation, and actual effective database privileges in the isolated project before it is eligible for production review.
 
 Reference checked: Supabase Edge Function environment-variable documentation (`https://supabase.com/docs/guides/functions/secrets`). Documentation review only; no secrets were read or changed, and no function was deployed.
+
+
+### Supabase named-secret key model recheck — 2026-12-10
+
+A second review of the current Supabase API-key migration guidance clarifies an important distinction:
+
+- New named secret API keys can be created and revoked independently, which improves per-service rotation and limits the blast radius of a leaked key compared with sharing one default key.
+- **Every secret API key still bypasses Row Level Security and has full project data access.** Naming a key for Andy does not make its database permissions narrow.
+- The recommended `@supabase/server` `auth: 'secret'` mode provides a secret-key-authenticated admin client; it is therefore not an acceptable substitute for a dedicated least-privilege worker database identity.
+- A user-authenticated Edge Function can preserve RLS, but it still needs a narrowly scoped authorization model for platform monitoring writes. Do not grant ordinary tenant users this capability or trust caller-supplied tenant/scope fields.
+
+Accordingly, a named secret key may improve rotation hygiene only if it is used by a separately reviewed backend component whose broad privileges are explicitly accepted. It does not satisfy Andy's restricted-worker contract. The execution gate remains: prove a credential that can write only the reviewed monitoring operations, cannot read customer/business content, cannot change incident lifecycle or immutable event history, and can be independently rotated and revoked. Validate the effective database privileges using the actual authenticated runtime identity in the isolated project before considering any scheduler or production rollout.
+
+References checked:
+- Supabase API-key migration guide: `https://supabase.com/docs/guides/getting-started/migrating-to-new-api-keys`
+- Supabase Edge Function authorization headers: `https://supabase.com/docs/guides/functions/auth-headers`
+- Supabase Auth integration for Edge Functions: `https://supabase.com/docs/guides/functions/auth-legacy-jwt`
+
+Documentation and architecture review only. No API keys or secrets were created, read, rotated, or changed; no Edge Function or scheduler was deployed; production remains untouched.

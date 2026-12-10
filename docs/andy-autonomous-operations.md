@@ -218,3 +218,19 @@ A deeper read-only review of the deployed function bodies narrows the service-ro
 This source review confirms that service-role keys are used for distinct, bounded business integrations, but it is not a complete proof of least privilege: the key itself bypasses ordinary RLS, so each function's query/update predicates and its webhook/authentication boundary are part of the security perimeter. It also does not reveal project secret access grants, key rotation history, GitHub environment protection, or the full human approval/audit process for changing `profiles.is_admin`.
 
 **Andy boundary:** no use of the billing sync/webhook, WhatsApp message store, or broad admin/support RPCs for monitoring. Andy's future ingestion should write only the dedicated monitor/incident tables; operator reads should return only minimal health/incident metadata. Continue to fail closed until the missing credential-custody and admin grant/revoke evidence is obtained.
+
+
+## Scheduler and execution readiness audit — 2026-12-10
+
+Read-only inspection of the active production database catalog found:
+
+- Installed extensions include `pgcrypto` and `uuid-ossp`.
+- `pg_cron` and `pg_net` are not installed.
+- No `cron` or `net` scheduler relations or `cron.schedule/unschedule/alter_job` routines were found.
+- The repository's current `.github/workflows/cmms-quality.yml` is triggered by `pull_request` and `push`; it has no `schedule` or `workflow_dispatch` trigger and is a CI quality workflow, not an operations monitor.
+
+**Conclusion:** there is currently no verified in-database scheduler or repository-hosted scheduled monitor for Andy. Do not describe the monitor as running, 24/7, or alerting. The monitoring schema is only a storage foundation until an execution service, scheduler, heartbeat/freshness policy, alert delivery, retry/idempotency rules, and operator runbook are implemented and independently verified.
+
+**Design decision (not yet implemented):** keep monitor execution outside customer-facing request handlers. Prefer a dedicated, narrowly scoped scheduled worker with a dedicated credential that can write only the monitoring tables. Do not distribute the Supabase service-role key to a GitHub Actions job, browser, or desktop client. If a platform scheduler is selected later, first verify its availability, secret handling, failure/retry semantics, observability, and kill-switch behavior in a non-production environment. A missing scheduler extension is not permission to install one in production.
+
+No production extension, scheduler, workflow, secret, or database object was changed during this audit.

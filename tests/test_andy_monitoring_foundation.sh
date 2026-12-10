@@ -52,6 +52,18 @@ values
  ('tenant','22222222-2222-4222-8222-222222222222','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','tenant-b-incident-0001','document-delivery','warning','Tenant B delivery delay','Synthetic tenant B incident');
 insert into public.andy_incident_events(incident_id,event_type,summary)
 select id,'detected','Synthetic event' from public.andy_incidents;
+
+-- A site from Tenant B must never be paired with Tenant A's company ID.
+DO \$\$
+BEGIN
+  BEGIN
+    insert into public.andy_incidents(scope_type,company_id,site_id,fingerprint,check_key,severity,title)
+    values ('tenant','11111111-1111-4111-8111-111111111111','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','mismatched-site-company-0001','x','warning','Invalid scope');
+    RAISE EXCEPTION 'Mismatched site/company pair unexpectedly accepted';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+END
+\$\$;
 reset role;
 
 -- Tenant A sees only its own tenant incident and no platform or Tenant B incident.

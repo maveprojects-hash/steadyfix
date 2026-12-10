@@ -135,3 +135,22 @@ The regression fixture checks that service-side ingestion can create platform an
 ### Phase 1A integrity hardening — 2026-12-10
 
 The monitoring migration now adds a composite foreign-key relationship from each monitor-check/incident `(site_id, company_id)` pair to `sites(id, company_id)`. This makes cross-company site pairing impossible at the database layer, including for service-side writes. The regression script now attempts a Tenant A incident using Tenant B's site and requires PostgreSQL to reject it. This follow-up change is not yet covered by the successful #1932 run; its new CI run must pass before Phase 1A is considered accepted. Production remains untouched.
+
+
+### Phase 0 authorization verification — 2026-12-10
+
+Read-only inspection of the active production database verified the current platform-admin signal and its limits:
+
+- `public.profiles` contains a non-null `is_admin` boolean alongside the company-scoped role.
+- The only current `profiles` RLS policy is SELECT for rows where `company_id = auth_company()`. There are no authenticated INSERT or UPDATE policies. Although the authenticated database role has table-level DML grants, RLS does not authorize those writes. A normal signed-in company user therefore cannot promote their own profile through the ordinary table API.
+- `public.admin_activity()` is SECURITY DEFINER, checks `profiles.id = auth.uid()` and `is_admin = true` inside the database, and is executable by authenticated users. This is an existing trusted database-side check, not a browser-supplied flag.
+- The function returns broad platform analytics and recent WhatsApp message content. It must not be reused by Andy's monitoring UI or endpoint. A dedicated least-privilege operator check/read endpoint is required.
+- The profile table has a company-scoped SELECT policy, so the existence of `is_admin` does not justify exposing cross-company profile data to tenants. Platform incidents remain service-side only in the current monitoring migration.
+
+Implementation boundary: use the verified user from `auth.getUser()`, then perform a server-side database check of that user's active profile and `is_admin` status for every platform-operator request. Never accept an `is_admin`, company, or role assertion from the browser. Keep the operator check separate from company owner/manager permissions. Before enabling operator reads, separately audit every trusted path that can set or clear `profiles.is_admin` (service-role/admin workflows and database-side routines) and test that ordinary authenticated users cannot change it. Do not change production grants or profile policies as part of this documentation step.
+
+The production `smart-endpoint` function currently has `verify_jwt=false`, but its request handler explicitly requires an Authorization header and calls `auth.getUser()` before continuing. Do not change this setting until all callers are traced and the dedicated operator endpoint has its own authentication tests.
+
+### CI acceptance update — 2026-12-10
+
+The corrected migration-order and site/company composite foreign-key changes were verified by GitHub Actions run #1939 on commit `84e98b82dad4f6ee0c9fa3db887b0f3ea0e34b41`. The run completed successfully, including the Andy PostgreSQL tenant-isolation regression. This supersedes the earlier note that the composite foreign-key regression was still awaiting CI. The feature remains on draft PR #128; no merge, production migration, or deployment has occurred.

@@ -40,6 +40,118 @@ on conflict do nothing;
 
 \i $ROOT/supabase/migrations/202612100001_andy_operations_monitoring_foundation.sql
 
+-- Disposable least-privilege worker prototype. This is a PostgreSQL role simulation,
+-- not proof of hosted Supabase login, credential custody, or scheduler integration.
+DO \$\$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='andy_monitor_worker') THEN
+    CREATE ROLE andy_monitor_worker NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='andy_monitor_scheduler') THEN
+    CREATE ROLE andy_monitor_scheduler NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+  END IF;
+END
+\$\$;
+GRANT USAGE ON SCHEMA public TO andy_monitor_worker;
+GRANT INSERT ON public.andy_monitor_checks, public.andy_incidents, public.andy_incident_events TO andy_monitor_worker;
+DROP POLICY IF EXISTS andy_worker_checks_insert ON public.andy_monitor_checks;
+CREATE POLICY andy_worker_checks_insert ON public.andy_monitor_checks
+  FOR INSERT TO andy_monitor_worker
+  WITH CHECK (check_key IN ('db-connectivity','document-delivery'));
+DROP POLICY IF EXISTS andy_worker_incidents_insert ON public.andy_incidents;
+CREATE POLICY andy_worker_incidents_insert ON public.andy_incidents
+  FOR INSERT TO andy_monitor_worker
+  WITH CHECK (check_key IN ('db-connectivity','document-delivery'));
+DROP POLICY IF EXISTS andy_worker_events_insert ON public.andy_incident_events;
+CREATE POLICY andy_worker_events_insert ON public.andy_incident_events
+  FOR INSERT TO andy_monitor_worker
+  WITH CHECK (event_type IN ('detected','repeated','severity_changed'));
+CREATE TABLE IF NOT EXISTS public.profiles(id uuid primary key, is_admin boolean default false);
+CREATE TABLE IF NOT EXISTS public.invoices(id uuid primary key, customer_data text);
+CREATE TABLE IF NOT EXISTS public.wa_messages(id uuid primary key, body text);
+CREATE TABLE IF NOT EXISTS public.support_tickets(id uuid primary key, message text);
+INSERT INTO public.andy_incidents(id,scope_type,fingerprint,check_key,severity,title)
+VALUES ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','platform','worker-test-seed-000001','db-connectivity','info','Worker test seed')
+ON CONFLICT DO NOTHING;
+
+-- Worker can append only registered observations/incidents/events.
+SET ROLE andy_monitor_worker;
+INSERT INTO public.andy_monitor_checks(check_key,scope_type,status,summary)
+VALUES ('db-connectivity','platform','healthy','Synthetic worker positive test');
+INSERT INTO public.andy_incidents(scope_type,company_id,site_id,fingerprint,check_key,severity,title)
+VALUES ('tenant','11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        'worker-tenant-incident-0001','document-delivery','warning','Synthetic worker incident');
+INSERT INTO public.andy_incident_events(incident_id,event_type,summary)
+VALUES ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','detected','Synthetic worker event');
+DO \$\$
+BEGIN
+  IF (SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls OR rolinherit
+      FROM pg_roles WHERE rolname=current_user) THEN
+    RAISE EXCEPTION 'Worker role has an unsafe role attribute';
+  END IF;
+  BEGIN
+    SELECT * FROM public.andy_incidents;
+    RAISE EXCEPTION 'Worker unexpectedly read incidents';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    UPDATE public.andy_incidents SET status='resolved';
+    RAISE EXCEPTION 'Worker unexpectedly changed incident lifecycle';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    DELETE FROM public.andy_incident_events;
+    RAISE EXCEPTION 'Worker unexpectedly deleted event history';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    SELECT * FROM public.profiles;
+    RAISE EXCEPTION 'Worker unexpectedly read profiles';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    SELECT * FROM public.invoices;
+    RAISE EXCEPTION 'Worker unexpectedly read invoices';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    SELECT * FROM public.wa_messages;
+    RAISE EXCEPTION 'Worker unexpectedly read WhatsApp messages';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    SELECT * FROM public.support_tickets;
+    RAISE EXCEPTION 'Worker unexpectedly read support tickets';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    SET ROLE service_role;
+    RAISE EXCEPTION 'Worker unexpectedly assumed service_role';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END
+\$\$;
+RESET ROLE;
+
+-- Scheduler has no monitoring-table grants and cannot assume the worker identity.
+SET ROLE andy_monitor_scheduler;
+DO \$\$
+BEGIN
+  BEGIN
+    INSERT INTO public.andy_monitor_checks(check_key,scope_type,status)
+    VALUES ('db-connectivity','platform','healthy');
+    RAISE EXCEPTION 'Scheduler unexpectedly wrote monitoring data';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    SET ROLE andy_monitor_worker;
+    RAISE EXCEPTION 'Scheduler unexpectedly assumed worker identity';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END
+\$\$;
+RESET ROLE;
+
 -- Service-side ingestion of one platform and two tenant incidents.
 set role service_role;
 insert into public.andy_monitor_checks(check_key,scope_type,status,summary)

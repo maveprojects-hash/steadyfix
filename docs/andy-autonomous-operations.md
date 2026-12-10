@@ -154,3 +154,11 @@ The production `smart-endpoint` function currently has `verify_jwt=false`, but i
 ### CI acceptance update — 2026-12-10
 
 The corrected migration-order and site/company composite foreign-key changes were verified by GitHub Actions run #1939 on commit `84e98b82dad4f6ee0c9fa3db887b0f3ea0e34b41`. The run completed successfully, including the Andy PostgreSQL tenant-isolation regression. This supersedes the earlier note that the composite foreign-key regression was still awaiting CI. The feature remains on draft PR #128; no merge, production migration, or deployment has occurred.
+
+
+Additional admin-path review:
+- The live database also contains `support_inbox()` and `support_reply(uuid,text,text)`. Both are SECURITY DEFINER functions executable by authenticated users and both independently check the caller's `profiles.is_admin` flag. `support_reply` updates support-ticket replies/status, so it is a privileged write path and must remain separate from read-only monitoring.
+- A read-only scan of non-system function definitions found these three current functions referencing `is_admin`: `admin_activity`, `support_inbox`, and `support_reply`. This is not proof that no external trusted provisioning path exists; the service-role/admin process that assigns or revokes `is_admin` still needs a separate audit.
+- The profile table has a live-change broadcast trigger, but no profile trigger that assigns `is_admin` was found. The authenticated RLS policy remains SELECT-only.
+
+Therefore `profiles.is_admin` is a verified database-side authorization predicate used by existing admin RPCs, but the full lifecycle/authority for granting that flag is not yet fully established. Treat it as the candidate operator identity source, not permission to ship an operator console until the trusted provisioning path is audited and an isolated read-only endpoint is covered by negative tests.

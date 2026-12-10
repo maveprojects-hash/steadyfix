@@ -532,3 +532,17 @@ These are shared core tenancy tables and the finding is outside the scope of the
 This is a verified sandbox baseline exposure and a blocking security issue for any claim that the sandbox is generally security-clean. It does not establish that data was accessed or that production is affected. No grants, policies, tables, or production resources were changed during this inspection.
 
 The same sandbox check confirmed `andy_monitor_worker` remains NOLOGIN and without elevated attributes or `service_role` membership; no `andy_monitor_scheduler` role or Edge Functions are present. CI run #1995 (run ID 48605365202) passed all 18 substantive syntax, regression, browser PDF/native-share, purchase-order and work-order checks for the preceding documentation commit. This CI result does not remediate the RLS findings.
+
+
+### Companies/sites consumer trace — 2026-12-10
+
+A source-level consumer trace was started against the PR branch, with read-only inspection of the disposable sandbox:
+
+- The login/signup flow calls the `signup_company` RPC to create a company and first site, and `accept_invite` to join an existing company. It then reads the profile with an embedded `companies(name)` relationship.
+- The company home page selects rows from `public.sites` without an explicit `company_id` filter, lists the results, and allows managers to create a site through `add_site`. It also creates invitation rows with a company ID and selected site IDs.
+- The main app likewise selects `public.sites` without an explicit company filter to populate its site selector. It reads the current company by `companies.id = me.company_id` and separately loads company-scoped settings/subscription metadata.
+- Therefore, the unfiltered site reads appear to rely on database policy enforcement for tenant isolation. A policy must derive the authorized company from the authenticated identity and constrain site visibility; it must not trust a caller-supplied company ID. Company reads also need an explicit authenticated-company boundary while preserving the signup/invitation RPC contract.
+
+The hosted sandbox is not yet a faithful environment for validating these flows: a read-only function catalog query found only `auth_company()` and `auth_site_ok(uuid)` among public functions matching company/site/signup/invitation names. The application-required `signup_company`, `accept_invite`, and `add_site` RPCs were not present in that sandbox query result. This is a sandbox fixture/schema coverage gap, not evidence that those RPCs are absent from production or the repository's full migration history.
+
+**Remediation remains blocked pending complete source/migration and production-independent schema mapping.** The next safe steps are to trace the RPC definitions and all policies/triggers/foreign keys in the full migration history, restore a representative disposable test schema containing the signup/invitation/site RPCs, and then test cross-company site reads, company reads, signup, invite acceptance, site creation, and desktop/app boot under the proposed policies. No RLS, grants, RPCs, or production objects were changed.

@@ -113,8 +113,8 @@ ON CONFLICT DO NOTHING;
 
 -- Seed a tenant incident before testing the worker's platform-only event policy.
 SET ROLE service_role;
-INSERT INTO public.andy_incidents(scope_type,company_id,site_id,fingerprint,check_key,severity,title)
-VALUES ('tenant','11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','worker-tenant-event-denial-seed','document-delivery','warning','Tenant event denial seed');
+INSERT INTO public.andy_incidents(id,scope_type,company_id,site_id,fingerprint,check_key,severity,title)
+VALUES ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','tenant','11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','worker-tenant-event-denial-seed','document-delivery','warning','Tenant event denial seed');
 RESET ROLE;
 
 -- Worker can append only registered observations/incidents/events.
@@ -166,9 +166,7 @@ DO \$worker_tenant_event_assert\$
 BEGIN
   BEGIN
     INSERT INTO public.andy_incident_events(incident_id,event_type,summary)
-    SELECT id,'detected','Worker must not append to tenant incident'
-    FROM public.andy_incidents
-    WHERE fingerprint='worker-tenant-event-denial-seed';
+    VALUES ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','detected','Worker must not append to tenant incident');
     RAISE EXCEPTION 'Worker unexpectedly appended an event to a tenant incident';
   EXCEPTION WHEN insufficient_privilege OR check_violation THEN NULL;
   END;

@@ -82,6 +82,18 @@ END
 \$\$;
 reset role;
 
+-- Parent incidents cannot be deleted while append-only history references them.
+DO $andy_parent_delete$
+BEGIN
+  BEGIN
+    DELETE FROM public.andy_incidents
+    WHERE fingerprint='platform-db-connectivity-0001';
+    RAISE EXCEPTION 'Incident deletion unexpectedly cascaded into event history';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+END
+$andy_parent_delete$;
+
 -- Tenant A sees only its own tenant incident and no platform or Tenant B incident.
 set role authenticated;
 select set_config('test.user_id','aaaaaaaa-0000-4000-8000-000000000001',false);

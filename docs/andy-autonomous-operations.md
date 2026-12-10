@@ -234,3 +234,42 @@ Read-only inspection of the active production database catalog found:
 **Design decision (not yet implemented):** keep monitor execution outside customer-facing request handlers. Prefer a dedicated, narrowly scoped scheduled worker with a dedicated credential that can write only the monitoring tables. Do not distribute the Supabase service-role key to a GitHub Actions job, browser, or desktop client. If a platform scheduler is selected later, first verify its availability, secret handling, failure/retry semantics, observability, and kill-switch behavior in a non-production environment. A missing scheduler extension is not permission to install one in production.
 
 No production extension, scheduler, workflow, secret, or database object was changed during this audit.
+
+
+## Dedicated worker trust boundary — design gate (2026-12-10)
+
+The worker must be treated as a separate security principal, not as a background mode of the customer-facing app.
+
+### Required boundary
+
+- The scheduler may trigger work, but it must not itself become the authority for database access. The worker authenticates independently and validates each run's scope and policy.
+- The worker must not receive the Supabase `service_role` key unless a documented security review proves there is no narrower supported credential boundary and records the residual blast radius. The current service-role key bypasses ordinary RLS and is used by unrelated billing and messaging integrations.
+- Preferred target: a dedicated worker identity whose database permissions are limited to the three Andy monitoring tables and only the operations required for observation/incident upsert/event append. It must have no access to profiles, customer business tables, billing, WhatsApp messages, secrets, or arbitrary SQL execution.
+- If the hosted Supabase environment cannot securely provision and rotate such a principal, stop and evaluate a separately isolated worker service/database boundary. Do not silently fall back to the broad service-role key.
+- The worker accepts only registered check identifiers and bounded typed parameters. No caller-supplied SQL, table names, arbitrary URLs, shell commands, or free-form remediation instructions.
+- Every execution records a stable run ID, check key/version, start/end time, result, freshness, bounded retry count, and sanitized evidence reference. Duplicate delivery must be idempotent.
+- Scheduler credentials and worker credentials are distinct. The scheduler can enqueue/trigger; it cannot read tenant data or perform business mutations.
+- A kill switch must stop writes and retries immediately while preserving read-only status access and alerting on worker/scheduler failure.
+
+### Minimal permission matrix
+
+| Principal | Permitted | Explicitly denied |
+| --- | --- | --- |
+| Scheduler | Trigger a registered worker run; observe run outcome | Customer data, incident lifecycle edits, business mutations |
+| Andy worker | Read approved health signals; write monitor observations; deduplicate/upsert incidents; append events | Profiles/admin grants, tenant business records, billing, WhatsApp content, secrets, arbitrary SQL |
+| Tenant user | Read incidents permitted by existing company/site policy | Platform incidents, other tenants, monitor-write operations |
+| Platform operator | Read platform health and authorized incident metadata through a separately authenticated path | Implicit customer-data access or unrestricted service-role operations |
+
+This matrix is a target, not a claim about current deployed permissions. The present migration grants its service-side writer role broader table-level access than the eventual dedicated-worker target; no worker credential or scheduler has been provisioned.
+
+### Fail-closed acceptance tests before worker implementation
+
+1. A worker credential can write only the Andy monitoring surface; direct reads/writes against profiles, companies, sites, invoices, quotes, billing, and WhatsApp tables are denied.
+2. A scheduler credential cannot connect as the worker or invoke database writes.
+3. Missing, expired, malformed, replayed, or revoked worker credentials fail closed.
+4. Unknown check keys, oversized payloads, invalid scope combinations, stale timestamps, and untrusted evidence references are rejected.
+5. Concurrent duplicate deliveries converge on one incident fingerprint and append only valid lifecycle events.
+6. Worker timeout, partial failure, retry exhaustion, scheduler outage, and kill-switch activation are observable and do not mark stale checks healthy.
+7. Tenant isolation and platform-only confidentiality remain intact across worker writes and authenticated reads.
+
+**Current decision:** continue design and disposable-environment tests only. Do not provision credentials, install a scheduler extension, add secrets to CI, create production roles/functions, or apply the migration until the credential model is proven in a non-production environment and separately approved.

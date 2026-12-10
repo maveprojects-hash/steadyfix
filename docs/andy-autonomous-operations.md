@@ -546,3 +546,21 @@ A source-level consumer trace was started against the PR branch, with read-only 
 The hosted sandbox is not yet a faithful environment for validating these flows: a read-only function catalog query found only `auth_company()` and `auth_site_ok(uuid)` among public functions matching company/site/signup/invitation names. The application-required `signup_company`, `accept_invite`, and `add_site` RPCs were not present in that sandbox query result. This is a sandbox fixture/schema coverage gap, not evidence that those RPCs are absent from production or the repository's full migration history.
 
 **Remediation remains blocked pending complete source/migration and production-independent schema mapping.** The next safe steps are to trace the RPC definitions and all policies/triggers/foreign keys in the full migration history, restore a representative disposable test schema containing the signup/invitation/site RPCs, and then test cross-company site reads, company reads, signup, invite acceptance, site creation, and desktop/app boot under the proposed policies. No RLS, grants, RPCs, or production objects were changed.
+
+### Production companies/sites ACL and default-privilege audit — 2026-12-10
+
+A read-only comparison against the live production project (wqggnimaglsikdusbvuh) establishes that its companies/sites baseline is materially different from the disposable sandbox:
+
+- Production has RLS enabled on both public.companies and public.sites.
+- The production companies table has an authenticated SELECT policy constrained by id = auth_company().
+- The production sites table has an authenticated SELECT policy constrained by company_id = auth_company() and auth_site_ok(id), plus a manager/owner update policy.
+- The anon role has no effective table privileges on either production table.
+- This does not validate every policy or prove all tenant paths safe; it is a focused read-only check of these two core tables.
+
+**Critical separate ACL finding:** PostgreSQL reports that the authenticated role has effective TRUNCATE and TRIGGER privileges on both production tables (as well as broad table-level privileges). Row-level security does not constrain TRUNCATE. No destructive statement was run. This means the current RLS policies alone are not a sufficient protection against a compromised or malicious authenticated database session.
+
+The production default-privilege catalog also contains broad defaults for new public tables, including anon and authenticated receiving arwdDxtm privileges from both supabase_admin and postgres grantors. The existing anonymous-access migration revokes privileges on tables that already exist at migration time; it does not, by itself, neutralize broad default ACLs for future tables. This is a potential recurring exposure and requires a controlled default-privilege remediation plan plus an audit of existing objects.
+
+Migration history is not synchronized between environments: production currently records 30 migration versions, latest 20261130172031; the disposable sandbox records 8 versions, latest 20261210163631. Therefore sandbox findings cannot be projected onto production, and the sandbox is not a faithful production schema fixture.
+
+**No production or sandbox grants, default privileges, RLS policies, tables, or functions were changed.** No TRUNCATE/DDL privilege was exercised. Before remediation, enumerate all public tables and effective ACLs, identify grantors/owners and all application consumers, then prepare a narrowly scoped migration that removes nonessential TRUNCATE/TRIGGER and unsafe default grants without breaking authenticated CRUD paths. Validate against a production-like disposable schema, including signup, invitations, company/site reads, desktop/app flows, tenant isolation, and migrations that create future tables. Production remediation requires explicit release approval.

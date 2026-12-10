@@ -190,3 +190,17 @@ A further read-only catalog check confirms:
 - The inspected role memberships show the PostgREST `authenticator` role can assume `authenticated`, `anon`, and `service_role` as designed. This does not establish that end users can assume `service_role`; the API credential boundary and all server-side secret consumers still need to be verified.
 
 The identity lifecycle remains unverified. Continue to fail closed and do not ship an operator UI or privileged endpoint until the service-role credential custody, callers, and grant/revoke audit process are documented.
+
+
+## Phase 0 service-role consumer inventory — 2026-12-10
+
+Read-only inspection of the active Supabase Edge Function inventory and deployed function source identified these privileged consumers:
+
+- `paypal-webhook` is active with `verify_jwt=false` and initializes a Supabase client with `SUPABASE_SERVICE_ROLE_KEY`. Its handler extracts a bearer token and calls `auth.getUser(jwt)` before continuing with the authenticated-user path. Its webhook/payment-provider handling is a separate integration boundary; it is not an Andy monitoring surface.
+- `rapid-responder` is active with `verify_jwt=false` and initializes a service-role client. Its inbound WhatsApp webhook validates Meta's request signature with the configured app secret before processing messages. This is a provider-authenticated webhook, not a user-facing operator endpoint.
+- `hyper-action` is active with `verify_jwt=true` and also initializes a service-role client. Its deployed source is a WhatsApp support assistant implementation. The JWT gateway setting is useful defense-in-depth, but does not by itself establish the exact caller authorization or the full scope of service-role operations.
+- `smart-endpoint` is active with `verify_jwt=false`; its deployed handler reads the Authorization header, creates a client using the anon key plus that header, and calls `auth.getUser()`. This supports the previously documented explicit user-authentication check; it is not evidence of platform-admin provisioning.
+
+The repository's tracked Edge Function source does not include every active deployed function (the deployed `rapid-responder` and `hyper-action` source was retrieved directly from the active project). This inventory identifies service-role consumers but does not establish who can read or rotate project secrets, who can deploy functions, which external systems hold service-role credentials, or how `profiles.is_admin` grants/revocations are approved and audited. Those remain unresolved custody and governance questions.
+
+**Safety decision:** do not reuse any of these business/webhook functions for Andy's monitoring API, do not alter their JWT settings, and do not add service-role credentials to the browser or desktop app. Before a privileged Andy endpoint is designed, map the complete service-role credential custody and deployment permissions, then establish a separately audited platform-operator grant/revoke path. This was a read-only inspection; no Edge Function, secret, database object, or production setting was changed.

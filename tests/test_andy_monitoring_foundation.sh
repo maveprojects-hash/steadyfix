@@ -10,6 +10,7 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
 END
 \$\$;
+ALTER ROLE service_role BYPASSRLS;
 create schema if not exists auth;
 create table if not exists auth.users(id uuid primary key);
 create table if not exists public.companies(id uuid primary key);

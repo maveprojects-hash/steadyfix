@@ -74,6 +74,9 @@ jobs:
       - name: Run device-ingestion PUBLIC privilege PostgreSQL regression
         run: bash tests/test_device_ingest_privileges.sh
 
+      - name: Run Andy monitoring and tenant-isolation PostgreSQL regression
+        run: bash tests/test_andy_monitoring_foundation.sh
+
       - name: Install browser QA dependencies
         run: npm install --no-audit --no-fund
       - name: Install Chromium for document output tests

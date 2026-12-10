@@ -108,3 +108,25 @@ The following items were verified against the active Supabase project and reposi
 5. Add the Andy operations view in the shared web app, then browser/mobile acceptance tests. Because Electron loads the same app, verify the same view in the desktop shell.
 6. Add desktop heartbeat only with a dedicated authenticated telemetry contract and tests; keep the network scanner's existing site-key flow separate.
 7. Run staging tests for cross-company isolation, alert fan-out, duplicate events, stale checks, retry storms, and kill-switch behavior. Only then request release approval.
+
+
+## Phase 1A — incident data foundation (branch implementation)
+
+The feature branch now contains an additive PostgreSQL migration, `202612100001_andy_operations_monitoring_foundation.sql`, and a PostgreSQL regression script, `tests/test_andy_monitoring_foundation.sh`. The existing CMMS quality workflow runs that regression against its disposable PostgreSQL service.
+
+The migration introduces:
+- `andy_monitor_checks`: timestamped observations with explicit healthy/degraded/failed/unknown states, duration/freshness fields, sanitized evidence references, and scoped metadata.
+- `andy_incidents`: platform- or tenant-scoped incident records, severity and lifecycle state, plus a NULL-safe unique fingerprint index for deterministic deduplication.
+- `andy_incident_events`: append-only lifecycle history with actor, timestamp, summary and evidence reference.
+
+Tenant API access is read-only and limited by the authenticated company and site membership helpers. Platform-scope rows have no authenticated-user read policy. Writes are reserved for the trusted service role; tenant users cannot insert, update or delete monitor data. Incident event UPDATE/DELETE/TRUNCATE are explicitly revoked from API roles. Existing per-user `notifications` policies are unchanged.
+
+The regression fixture checks that service-side ingestion can create platform and tenant incidents, Tenant A cannot see Tenant B or platform incidents, tenant users cannot forge incidents or alter event history, and duplicate fingerprints are rejected. The CI workflow run is pending/in progress; do not describe these checks as passed until GitHub reports a successful conclusion.
+
+### Still required before Phase 1 is complete
+- Verify and document the authoritative platform-operator identity; no client-side flag is sufficient.
+- Add trusted incident ingestion/deduplication and check execution with timeouts, freshness evaluation and bounded retries.
+- Add a scheduler/trigger mechanism, alert delivery and escalation, and an operator kill switch.
+- Add authenticated operations UI and desktop-shell acceptance.
+- Add delivery/retry/concurrency and cross-company/site negative tests.
+- Stage and obtain explicit production release approval. No migration has been applied to production.

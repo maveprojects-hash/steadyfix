@@ -53,6 +53,22 @@ values
 insert into public.andy_incident_events(incident_id,event_type,summary)
 select id,'detected','Synthetic event' from public.andy_incidents;
 
+-- Even the current server-side writer role must not rewrite or erase event history.
+DO \$\$
+BEGIN
+  BEGIN
+    UPDATE public.andy_incident_events SET summary='tampered by service role';
+    RAISE EXCEPTION 'service_role event update unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    DELETE FROM public.andy_incident_events;
+    RAISE EXCEPTION 'service_role event delete unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END
+\$\$;
+
 -- A site from Tenant B must never be paired with Tenant A's company ID.
 DO \$\$
 BEGIN

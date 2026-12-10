@@ -121,7 +121,7 @@ The migration introduces:
 
 Tenant API access is read-only and limited by the authenticated company and site membership helpers. Platform-scope rows have no authenticated-user read policy. Writes are reserved for the trusted service role; tenant users cannot insert, update or delete monitor data. Incident event UPDATE/DELETE/TRUNCATE are explicitly revoked from API roles. Existing per-user `notifications` policies are unchanged.
 
-The regression fixture checks that service-side ingestion can create platform and tenant incidents, Tenant A cannot see Tenant B or platform incidents, tenant users cannot forge incidents or alter event history, and duplicate fingerprints are rejected. The CI workflow run is pending/in progress; do not describe these checks as passed until GitHub reports a successful conclusion.
+The regression fixture checks that service-side ingestion can create platform and tenant incidents, Tenant A cannot see Tenant B or platform incidents, tenant users cannot forge incidents or alter event history, and duplicate fingerprints are rejected. GitHub Actions run #1932 completed successfully for the preceding implementation commit. All 17 substantive quality/test steps completed successfully, including the Andy monitoring tenant-isolation regression. The follow-up site/company composite foreign-key guard and its new negative regression test were added afterward and require their own CI run.
 
 ### Still required before Phase 1 is complete
 - Verify and document the authoritative platform-operator identity; no client-side flag is sufficient.
@@ -130,3 +130,8 @@ The regression fixture checks that service-side ingestion can create platform an
 - Add authenticated operations UI and desktop-shell acceptance.
 - Add delivery/retry/concurrency and cross-company/site negative tests.
 - Stage and obtain explicit production release approval. No migration has been applied to production.
+
+
+### Phase 1A integrity hardening — 2026-12-10
+
+The monitoring migration now adds a composite foreign-key relationship from each monitor-check/incident `(site_id, company_id)` pair to `sites(id, company_id)`. This makes cross-company site pairing impossible at the database layer, including for service-side writes. The regression script now attempts a Tenant A incident using Tenant B's site and requires PostgreSQL to reject it. This follow-up change is not yet covered by the successful #1932 run; its new CI run must pass before Phase 1A is considered accepted. Production remains untouched.

@@ -53,7 +53,9 @@ BEGIN
 END
 \$\$;
 GRANT USAGE ON SCHEMA public TO andy_monitor_worker;
-GRANT INSERT ON public.andy_monitor_checks, public.andy_incidents, public.andy_incident_events TO andy_monitor_worker;
+GRANT INSERT (check_key,scope_type,status,summary) ON public.andy_monitor_checks TO andy_monitor_worker;
+GRANT INSERT (scope_type,fingerprint,check_key,severity,title) ON public.andy_incidents TO andy_monitor_worker;
+GRANT INSERT (incident_id,event_type,summary) ON public.andy_incident_events TO andy_monitor_worker;
 DROP POLICY IF EXISTS andy_worker_checks_insert ON public.andy_monitor_checks;
 CREATE POLICY andy_worker_checks_insert ON public.andy_monitor_checks
   FOR INSERT TO andy_monitor_worker
@@ -175,8 +177,19 @@ END
 DO \$\$
 BEGIN
   IF (SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls OR rolinherit
+        OR rolreplication OR rolcanlogin
       FROM pg_roles WHERE rolname=current_user) THEN
-    RAISE EXCEPTION 'Worker role has an unsafe role attribute';
+    RAISE EXCEPTION 'Worker role has an unsafe role attribute or unexpectedly permits login';
+  END IF;
+  IF has_table_privilege(current_user,'public.andy_monitor_checks','INSERT')
+      OR has_table_privilege(current_user,'public.andy_incidents','INSERT')
+      OR has_table_privilege(current_user,'public.andy_incident_events','INSERT') THEN
+    RAISE EXCEPTION 'Worker has broad table-level INSERT instead of explicit column grants';
+  END IF;
+  IF has_column_privilege(current_user,'public.andy_incidents','resolved_at','INSERT')
+      OR has_column_privilege(current_user,'public.andy_incidents','status','INSERT')
+      OR has_column_privilege(current_user,'public.andy_incident_events','metadata','INSERT') THEN
+    RAISE EXCEPTION 'Worker can insert protected lifecycle or metadata columns';
   END IF;
   BEGIN
     SELECT * FROM public.andy_incidents;

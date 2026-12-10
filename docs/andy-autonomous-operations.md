@@ -580,3 +580,21 @@ The previous default-privilege catalog review remains relevant: broad defaults e
 Recommended remediation design: generate an explicit per-table ACL inventory and allowlist; remove authenticated TRUNCATE/TRIGGER across public application tables unless a documented backend-only need is proven; remove anon grants on the four named tables unless a documented public use case is proven; correct default privileges for each actual object-creating grantor; then re-grant only the required SELECT/INSERT/UPDATE/DELETE operations per table. Validate role memberships, SECURITY DEFINER RPCs, storage/device ingestion, app and desktop flows, signup/invites, realtime, billing webhooks, and all tenant-isolation regression tests in a production-like disposable environment. Production changes require explicit release approval.
 
 **No production or sandbox objects, data, grants, defaults, policies, or migrations were changed.**
+
+### Company onboarding and invitation access trace — 2026-12-10
+
+Read-only source review of `maintdesk_login.html` and the checked-in migration set confirms the following application access paths:
+
+- New-company onboarding calls `signup_company(p_company, p_site, p_name)`, then saves the selected industry profile. The login page requires a returned company UUID and deliberately avoids blindly retrying company creation after a successful RPC.
+- Invitation acceptance calls `accept_invite(p_token, p_name)`.
+- The company home page reads `sites(id,name)` without a browser-supplied company filter, so its isolation depends on the database RLS policy.
+- Site creation calls `add_site(p_name,p_address)`; invitations are inserted with the signed-in company ID, selected site IDs, role, email, and inviter.
+- Profile routing reads the signed-in user's profile with the embedded company name.
+
+The checked-in `202611120001_subscription_entitlement_enforcement.sql` defines `accept_invite` and `add_site` as SECURITY DEFINER functions, with caller identity/role, subscription, invitation-email/token/expiry, and company/site membership checks. The same migration revokes PUBLIC/anon execute and grants authenticated execute for `signup_company(text,text,text)`, but the function body is not present in the checked-in migrations or the checked-in `steadyfix_fleet_workshop.sql` baseline reviewed here. Repository-wide code search also did not locate that definition. This is a migration/reproducibility gap to resolve before a fresh environment can be considered production-equivalent; do not invent or replace the signup function until its live definition and complete behavior are captured and reviewed.
+
+The current production company/site RLS policies were separately verified in the live read-only audit: company reads are constrained by `auth_company()`; site reads are constrained by `auth_company()` and `auth_site_ok(id)`. This is why the unfiltered site query can remain tenant-scoped when the production policy is effective. Preserve and test those exact policies in any permission remediation.
+
+CI verification update: GitHub Actions run #1998 (run ID `48613723019`) completed successfully for commit `eb4dd1a3de1b5aa7131f5b79f1b67b9d09c62312`. Its `syntax-and-safety` job passed all substantive checks, including the Andy PostgreSQL tenant-isolation regression, Logistics/Fleet/database safeguards, and responsive PDF/share browser tests. This validates the tested branch suite; it does not prove live production signup, invite, ACL behavior, or deployed Andy monitoring.
+
+No production grants, policies, migrations, customer data, or live settings were changed during this review.

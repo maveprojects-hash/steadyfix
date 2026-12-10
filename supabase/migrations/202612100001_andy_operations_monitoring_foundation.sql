@@ -108,7 +108,7 @@ create index if not exists andy_incidents_tenant_inbox_idx
 
 create table if not exists public.andy_incident_events (
   id uuid primary key default gen_random_uuid(),
-  incident_id uuid not null references public.andy_incidents(id) on delete cascade,
+  incident_id uuid not null references public.andy_incidents(id) on delete restrict,
   event_type text not null check (event_type in (
     'detected','repeated','severity_changed','acknowledged',
     'investigation_started','resolved','reopened','suppressed','note'

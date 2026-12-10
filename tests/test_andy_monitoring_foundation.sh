@@ -115,7 +115,7 @@ ON CONFLICT DO NOTHING;
 SET ROLE andy_monitor_worker;
 INSERT INTO public.andy_monitor_checks(check_key,scope_type,status,summary)
 VALUES ('db-connectivity','platform','healthy','Synthetic worker positive test');
-DO $worker_scope_assert$
+DO \$worker_scope_assert\$
 BEGIN
   BEGIN
     INSERT INTO public.andy_monitor_checks(check_key,scope_type,company_id,status)
@@ -130,7 +130,7 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege OR check_violation THEN NULL;
   END;
 END
-$worker_scope_assert$;
+\$worker_scope_assert\$;
 INSERT INTO public.andy_incidents(scope_type,fingerprint,check_key,severity,title)
 VALUES ('platform','worker-platform-incident-0001','document-delivery','warning','Synthetic worker incident');
 -- Same fingerprint must update only repeat metadata, never lifecycle or content.

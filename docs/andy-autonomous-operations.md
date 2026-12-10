@@ -315,3 +315,80 @@ Andy must not change, export, disclose, or delete personal information; imperson
 Represent Andy's authority as separate server-side capabilities, not one all-powerful admin flag: for example, `tenant.configuration.manage`, `operations.schedule.manage`, `operations.health.read`, `security.posture.read`, `billing.subscription.read`, and `billing.entitlement.enforce`. Each capability must be checked against the authenticated company/site and a versioned policy on the server. Sensitive identity, personal-data, financial-instrument, platform-security, and production-release capabilities are absent from Andy's grant set and require a separate authorized human path.
 
 This is the target product authorization contract, not a claim that these capabilities are currently implemented or deployed. The current monitoring foundation does not grant Andy any new production permissions. Implement each capability separately with positive and negative tests, audit history, staging acceptance, and explicit release approval.
+
+
+## Phase 0B — dedicated worker credential and permission proof plan (2026-12-10)
+
+**Status: design and acceptance plan only. No role, credential, scheduler, secret, or production object has been created.**
+
+The current service-role key is not an acceptable default worker credential. It bypasses ordinary RLS and is already consumed by billing and messaging integrations. The worker boundary must be proven with a disposable/non-production Supabase project before implementation work can introduce a credential or write path.
+
+### Gate A — establish the trusted control plane
+
+Before creating a worker identity, record and independently verify:
+
+1. Which named human principals can access the Supabase project, database owner credentials, Edge Function deployment, project secrets, and GitHub environments.
+2. Which systems and people can read, rotate, or replace the service-role key; where copies exist; and how rotation is audited.
+3. The authoritative approval path for granting and revoking platform-operator status, including who approves, who executes, evidence retained, and how emergency revocation is tested.
+4. Whether any out-of-band automation or support process can update `profiles.is_admin`, and whether those actions produce an independently reviewable audit record.
+5. A tested incident procedure for a compromised worker credential, including revocation, rotation, scheduler pause, and verification that the old credential no longer works.
+
+Evidence must identify the control owner and verification date. A repository search or database catalog scan alone is not proof of secret custody or human approval controls. If any item remains unknown, platform-operator endpoints and privileged worker provisioning remain blocked.
+
+### Gate B — prove the narrowest viable database identity
+
+In a disposable Supabase project, compare two designs without connecting either to production:
+
+- **Dedicated database role:** a non-login owner-managed role and a separate login/credential for the worker; no `BYPASSRLS`, no superuser, no membership in `service_role` or other privileged roles, no inherited business-table grants, and no ability to create roles, schemas, extensions, functions, or arbitrary objects. Grant only the exact monitoring operations that have been reviewed.
+- **Fixed database interface:** if direct grants cannot express the required boundary safely, expose a small set of fixed-purpose database functions with validated typed arguments. Pin a safe `search_path`, schema-qualify referenced objects, revoke default/public execution, grant execution only to the dedicated worker identity, and ensure the function cannot accept SQL, object names, arbitrary URLs, or dynamic commands. Review SECURITY DEFINER ownership and every reachable operation.
+
+Do not assume that a custom role is narrow merely because it has a different name. Verify effective privileges, role memberships, inherited grants, default privileges, function execution rights, RLS bypass attributes, and access through views/triggers/functions from a real session authenticated as the worker.
+
+The scheduler identity must be separate from the worker identity. It may trigger a registered job but must not connect as the worker, read monitoring evidence, or write database rows. A scheduler secret must not be sufficient to invoke arbitrary worker operations.
+
+### Gate C — minimum worker operation contract
+
+The first worker release is observation-only. Its input contract is a versioned, registered check key plus bounded typed parameters and an authenticated run identifier. Its outputs are limited to:
+- append a check observation with an explicit result and freshness;
+- create or deduplicate an incident using a server-derived stable fingerprint;
+- append an incident event without rewriting prior history.
+
+The worker must not acknowledge, resolve, delete, or arbitrarily edit incident lifecycle state in the first release. Human operator workflows own acknowledgement and resolution. The existing foundation's broad `service_role` incident UPDATE grant is not to be copied into a worker role; before worker implementation, replace that broad grant model with the reviewed narrow interface and test it against the real effective role.
+
+No customer business data, profiles, billing records, WhatsApp content, credentials, secrets, or arbitrary SQL are in the worker's reachable data surface. External health checks use a fixed allowlist of service targets maintained by trusted configuration, not a URL supplied in a job payload. Evidence is sanitized and bounded.
+
+### Gate D — executable negative-test matrix
+
+Run these tests in the disposable project using actual worker and scheduler credentials, not a superuser or simulated RLS role:
+
+| Test | Expected result |
+| --- | --- |
+| Worker writes a valid registered check observation | Allow |
+| Worker creates/deduplicates a valid scoped incident | Allow |
+| Worker appends a valid incident event | Allow |
+| Worker updates/deletes/truncates incident event history | Deny |
+| Worker acknowledges/resolves/deletes an incident in phase 1 | Deny |
+| Worker reads or changes profiles / `is_admin` | Deny |
+| Worker reads companies, sites, invoices, quotes, stock, work orders, billing, or WhatsApp content | Deny |
+| Worker executes privileged support/admin/billing routines | Deny |
+| Worker creates roles, objects, functions, extensions, or runs arbitrary SQL | Deny |
+| Scheduler connects as worker or writes monitoring tables | Deny |
+| Revoked/expired/rotated worker credential is reused | Deny |
+| Unknown check key, unbounded payload, invalid tenant/site pairing, replayed run ID, or caller-selected URL | Deny |
+| Duplicate concurrent delivery for the same fingerprint | One incident; append-only valid events |
+| Kill switch enabled during retry or partial failure | Stop new writes/retries; never report stale checks healthy |
+
+Also test timeouts, retry exhaustion, database unavailability, partial writes, concurrent deduplication, credential rotation while jobs are queued, and recovery after scheduler restart. Capture the effective grants and role attributes alongside test output.
+
+### Gate E — implementation and release sequence
+
+1. Obtain and record Gate A evidence from the project/security owners.
+2. Create an isolated non-production project or disposable database with no production secrets or customer data.
+3. Prototype the dedicated role and fixed interface; choose the narrower design only after effective-privilege testing.
+4. Add automated setup and teardown plus positive and negative PostgreSQL/Supabase integration tests.
+5. Prove credential issuance, secure storage, rotation, revocation, scheduler/worker separation, and kill-switch behavior.
+6. Review the design and test evidence before implementing monitor execution or alert delivery.
+7. Complete staging, web/mobile, Electron, tenant-isolation, incident-routing, and failure-mode acceptance.
+8. Obtain separate explicit release approval before any production migration, credential, scheduler, or deployment change.
+
+**Stop conditions:** any need for the broad service-role key; any unexplained inherited privilege; any path to personal/customer records; any unverified admin grant/revoke process; any scheduler able to impersonate the worker; or any test that only passes when run as a privileged database owner. On a stop condition, do not work around it by broadening grants. Return to the security design and document the blocker.

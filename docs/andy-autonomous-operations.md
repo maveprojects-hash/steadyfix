@@ -273,3 +273,10 @@ This matrix is a target, not a claim about current deployed permissions. The pre
 7. Tenant isolation and platform-only confidentiality remain intact across worker writes and authenticated reads.
 
 **Current decision:** continue design and disposable-environment tests only. Do not provision credentials, install a scheduler extension, add secrets to CI, create production roles/functions, or apply the migration until the credential model is proven in a non-production environment and separately approved.
+
+
+### Current migration privilege caveat
+
+The current foundation migration grants the existing Supabase `service_role` table-level `SELECT/INSERT/UPDATE` on `andy_incidents`, `SELECT/INSERT` on `andy_monitor_checks` and `SELECT/INSERT` on `andy_incident_events`. It explicitly revokes event UPDATE/DELETE/TRUNCATE. This is acceptable only as a server-side foundation boundary for the current test model; it is **not** the final dedicated-worker permission design. In particular, table-level incident UPDATE would allow that broad role to change lifecycle and acknowledgement fields, so the existing `service_role` must not be handed to a new worker or scheduler.
+
+Before a real worker is implemented, replace broad table-level writer access with a reviewed narrow interface: ideally dedicated database role grants limited to approved columns/operations, or narrowly scoped database functions with fixed SQL and validated arguments. Test both allowed operations and explicit denial of every other table/column/action. Do not rely on RLS alone for a role with `BYPASSRLS`.

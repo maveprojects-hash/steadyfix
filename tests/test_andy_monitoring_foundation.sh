@@ -114,7 +114,7 @@ ON CONFLICT DO NOTHING;
 -- Seed a tenant incident before testing the worker's platform-only event policy.
 SET ROLE service_role;
 INSERT INTO public.andy_incidents(id,scope_type,company_id,site_id,fingerprint,check_key,severity,title)
-VALUES ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','tenant','11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','worker-tenant-event-denial-seed','document-delivery','warning','Tenant event denial seed');
+VALUES ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','tenant','22222222-2222-4222-8222-222222222222','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','worker-tenant-event-denial-seed','document-delivery','warning','Tenant event denial seed');
 RESET ROLE;
 
 -- Worker can append only registered observations/incidents/events.

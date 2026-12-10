@@ -162,3 +162,19 @@ Additional admin-path review:
 - The profile table has a live-change broadcast trigger, but no profile trigger that assigns `is_admin` was found. The authenticated RLS policy remains SELECT-only.
 
 Therefore `profiles.is_admin` is a verified database-side authorization predicate used by existing admin RPCs, but the full lifecycle/authority for granting that flag is not yet fully established. Treat it as the candidate operator identity source, not permission to ship an operator console until the trusted provisioning path is audited and an isolated read-only endpoint is covered by negative tests.
+
+
+## Phase 0 authorization lifecycle audit — 2026-12-10
+
+Read-only inspection of the live database and the repository's current main branch found:
+
+- `profiles.is_admin` is checked server-side by the existing `admin_activity()`, `support_inbox()`, and `support_reply()` SECURITY DEFINER routines. These routines do not establish who is entitled to receive the flag; they only consume it as an authorization predicate.
+- The live `profiles` RLS policy grants authenticated users same-company SELECT only. No authenticated INSERT or UPDATE policy was found. Authenticated table grants exist, but RLS currently prevents normal authenticated clients from changing profile rows through the table API.
+- The only live trigger on `profiles` is a broadcast trigger; it does not assign administrator status.
+- The inspected profile-creation RPCs, `signup_company()` and `accept_invite()`, create ordinary company profiles and omit `is_admin`. The routine inventory found no public/private database function that writes or assigns `is_admin`.
+- The database grants `service_role` profile DML privileges. Out-of-band service-role operations, dashboard changes, deployment/provisioning automation, and any external identity-management process are not fully evidenced by the database schema or repository scan. Therefore the trusted grant/revoke lifecycle for platform administrator status remains **unverified**.
+- Do not treat a browser-supplied `is_admin` value, a company owner/manager role, or a successful company-authenticated request as platform-operator authorization. Do not expose a platform operator console or endpoint until the privileged provisioning path is independently verified and covered by negative tests.
+- Existing support routines are privileged business workflows and must not be reused as Andy's monitor API. In particular, `admin_activity()` returns broad platform analytics and recent WhatsApp message content; `support_inbox()` returns customer support contact/message data; `support_reply()` changes support-ticket state.
+- The active `smart-endpoint` Edge Function is configured with `verify_jwt=false`, but its handler currently performs its own Supabase Auth user validation. Do not weaken or repurpose that path. A future operator endpoint must validate the bearer token with Auth, resolve the authenticated user ID server-side, check the trusted platform-operator source, fail closed, and return only the minimal monitoring fields needed.
+
+**Decision:** pause operator-console/endpoint implementation at the identity boundary. Continue with non-privileged monitoring plumbing and test design only. First establish and document the authoritative platform-admin provisioning mechanism (including who can grant/revoke, how it is audited, and how access is removed). No live data, grants, policies, functions, secrets, or Edge Function settings were changed during this audit.

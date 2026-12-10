@@ -564,3 +564,19 @@ The production default-privilege catalog also contains broad defaults for new pu
 Migration history is not synchronized between environments: production currently records 30 migration versions, latest 20261130172031; the disposable sandbox records 8 versions, latest 20261210163631. Therefore sandbox findings cannot be projected onto production, and the sandbox is not a faithful production schema fixture.
 
 **No production or sandbox grants, default privileges, RLS policies, tables, or functions were changed.** No TRUNCATE/DDL privilege was exercised. Before remediation, enumerate all public tables and effective ACLs, identify grantors/owners and all application consumers, then prepare a narrowly scoped migration that removes nonessential TRUNCATE/TRIGGER and unsafe default grants without breaking authenticated CRUD paths. Validate against a production-like disposable schema, including signup, invitations, company/site reads, desktop/app flows, tenant isolation, and migrations that create future tables. Production remediation requires explicit release approval.
+
+### Full production public-table ACL sweep — 2026-12-10
+
+A read-only catalog sweep covered all 58 ordinary/partitioned tables in the live production public schema:
+
+- All 58 currently have RLS enabled; this is positive but does not replace privilege review.
+- 47 of 58 grant authenticated the TRUNCATE privilege and 47 grant authenticated the TRIGGER privilege. RLS does not constrain TRUNCATE, and TRIGGER is not a routine tenant CRUD capability. This is a broad privilege issue, not isolated to companies/sites.
+- Four tables retain effective anon table grants: company_industry_profile_revisions, company_industry_profiles, industry_catalog, and work_order_time_entries. Their currently inspected policies target the authenticated role, not anon. Because RLS is enabled, the grants alone do not prove anonymous rows are readable or writable; nevertheless, these grants violate the intended anonymous-deny baseline and must be explicitly reconciled.
+- The industry catalog has an authenticated read policy for active rows; the two company industry profile tables have company-scoped policies; work_order_time_entries policies are company/site/role scoped. The policy role is authenticated, not anon.
+- No table data was read for this ACL sweep, and no privilege was exercised.
+
+The previous default-privilege catalog review remains relevant: broad defaults exist for future public tables under both supabase_admin and postgres grantors. The remediation must address both existing ACLs and future-object defaults. Do not blindly REVOKE ALL on all tables: several tables have deliberately narrower ACLs (for example logistics tracking, signoffs, and conversation membership) and those least-privilege contracts must be preserved.
+
+Recommended remediation design: generate an explicit per-table ACL inventory and allowlist; remove authenticated TRUNCATE/TRIGGER across public application tables unless a documented backend-only need is proven; remove anon grants on the four named tables unless a documented public use case is proven; correct default privileges for each actual object-creating grantor; then re-grant only the required SELECT/INSERT/UPDATE/DELETE operations per table. Validate role memberships, SECURITY DEFINER RPCs, storage/device ingestion, app and desktop flows, signup/invites, realtime, billing webhooks, and all tenant-isolation regression tests in a production-like disposable environment. Production changes require explicit release approval.
+
+**No production or sandbox objects, data, grants, defaults, policies, or migrations were changed.**

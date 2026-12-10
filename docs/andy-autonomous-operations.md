@@ -468,3 +468,19 @@ Effective catalog/privilege checks confirmed that the worker remains NOLOGIN, no
 The same code commit, `2b1dce2a9829282cbc8dc1c66f17672f87a2673a`, passed GitHub Actions run #1990 (run ID `48594803760`). The run completed all 18 substantive quality/browser checks, including Andy monitoring/tenant isolation, quote conversion, stock concurrency, Logistics, Fleet, device-ingestion privileges, PDF download/native-share browser tests, and purchase/work-order integrity guards.
 
 **Qualification:** this is stronger hosted-database grant evidence than the disposable PostgreSQL `SET ROLE` fixture, but it is still a non-login role simulation, not proof of an authenticated worker session or real credential lifecycle. No Edge Function, scheduler, worker login, secret, or production object was created. Scheduler/worker separation, secure credential issuance/rotation/revocation, kill-switch execution, alert routing, and restart/recovery tests remain open gates. Production remains untouched and PR #128 remains draft/unmerged.
+
+
+### Hosted sandbox execution-boundary recheck — 2026-12-10
+
+A follow-up catalog check of the disposable Supabase sandbox confirmed the distinction between the CI role fixture and the hosted project:
+
+- The hosted project contains `andy_monitor_worker` as a NOLOGIN role with no elevated role attributes and no membership in `service_role`.
+- No `andy_monitor_scheduler` role exists in the hosted project. The scheduler role currently exists only in the disposable PostgreSQL CI fixture.
+- `pg_cron` and `pg_net` are available in the extension catalog but are not installed. Consequently, there is no hosted `cron.job` relation or configured cron job.
+- No Edge Function, authenticated worker login, credential, secret, or scheduler has been provisioned.
+
+This confirms that the hosted sandbox has qualified the worker's database grants only; it has not qualified an executable worker identity or scheduler separation. Installing extensions or creating a scheduler before the worker credential boundary is proven would reverse the required security order, so execution remains blocked.
+
+The docs-only follow-up commit `89ed0ada4ed7c43fdd76603c729ab8d3149d53a4` was covered by GitHub Actions run #1992 (run ID `48597048320`). The workflow completed successfully, including all 18 substantive quality/browser steps. This validates the repository state and regression suite; it does not change the hosted execution limitation.
+
+**Next implementation gate:** prove an authenticated, least-privilege worker session and its credential issuance, rotation, and revocation in the isolated project. Only after that should a distinct scheduler principal and kill-switch/recovery path be implemented and tested. No production resources were changed.

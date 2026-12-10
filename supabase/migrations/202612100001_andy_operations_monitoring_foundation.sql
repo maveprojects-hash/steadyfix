@@ -26,6 +26,38 @@ create table if not exists public.andy_monitor_checks (
   constraint andy_monitor_checks_evidence_len check (evidence_ref is null or length(evidence_ref) <= 500)
 );
 
+-- Enforce that a tenant site belongs to the same company recorded on the row.
+-- The composite key makes this relationship enforceable by PostgreSQL, not just RLS.
+create unique index if not exists sites_id_company_id_uidx
+  on public.sites (id, company_id);
+
+DO $andy_site_company_fk$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.andy_monitor_checks'::regclass
+      AND conname = 'andy_monitor_checks_site_company_fk'
+  ) THEN
+    ALTER TABLE public.andy_monitor_checks
+      ADD CONSTRAINT andy_monitor_checks_site_company_fk
+      FOREIGN KEY (site_id, company_id)
+      REFERENCES public.sites (id, company_id)
+      ON DELETE CASCADE;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.andy_incidents'::regclass
+      AND conname = 'andy_incidents_site_company_fk'
+  ) THEN
+    ALTER TABLE public.andy_incidents
+      ADD CONSTRAINT andy_incidents_site_company_fk
+      FOREIGN KEY (site_id, company_id)
+      REFERENCES public.sites (id, company_id)
+      ON DELETE CASCADE;
+  END IF;
+END
+$andy_site_company_fk$;
+
 create index if not exists andy_monitor_checks_scope_time_idx
   on public.andy_monitor_checks (scope_type, company_id, site_id, observed_at desc);
 create index if not exists andy_monitor_checks_key_time_idx

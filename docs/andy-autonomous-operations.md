@@ -398,6 +398,8 @@ Also test timeouts, retry exhaustion, database unavailability, partial writes, c
 ## CI trust-boundary review — current quality workflow (2026-12-10)
 
 Read-only review of `.github/workflows/cmms-quality.yml` on the feature branch:
+The feature-branch `.github/workflows/` directory inventory returned exactly one tracked workflow file: `cmms-quality.yml`. This narrows the repository-file review to that workflow at this commit; it does not cover organization-level automation, external GitHub Apps, repository/environment secret access, or automation outside the checked-in workflow directory.
+
 
 - The workflow is triggered by pull requests and pushes affecting the listed CMMS, migration, function, test, package, and workflow paths. It is a test workflow, not a recurring production monitor.
 - Workflow-level GitHub token permissions are explicitly `contents: read`.

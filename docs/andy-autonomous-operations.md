@@ -72,3 +72,39 @@ Enable individually reviewed low-risk actions. Test duplicate delivery, retries,
 
 ## Known audit leads
 Initial production review reported public-executable SECURITY DEFINER functions `agent_sync`, `ingest_position`, and `ingest_reading`, plus disabled leaked-password protection. These are audit leads, not proof of exploitability. Trace intended callers, inspect function bodies and auth configuration, test impact, then propose narrow fixes. Do not change production grants or auth settings as part of this foundation.
+
+## Phase 0 inventory findings — 2026-12-10
+
+The following items were verified against the active Supabase project and repository source. These are implementation facts, not claims that monitoring is deployed.
+
+### Existing application and notification surfaces
+- The authenticated CMMS application is served from `maintdesk_app.html`; its AI panel is already named Andy and calls the `smart-endpoint` Edge Function.
+- The existing header notification centre is wired through `communication.js` and `company-live-sync.js`.
+- The current `public.notifications` table is company- and site-scoped but also requires a `user_id`. Current SELECT and UPDATE policies restrict rows to the signed-in user, matching the existing per-user bell. It is therefore not a company-wide incident feed. Andy incidents must use a separate, explicitly scoped incident stream or a carefully designed fan-out into each authorized user's existing notification rows; do not weaken the current notification policies.
+- The web app is also the desktop app's main content: Electron loads `https://steadyfixcmms.com/maintdesk_login.html` and then the same authenticated web app. A shared web operations view can therefore serve both clients, while desktop-specific health signals must be reported separately.
+
+### Existing desktop telemetry
+- `steadyfix-desktop/main.js` runs an Electron tray application and starts the local network scanner when a site agent key is configured.
+- `steadyfix-desktop/gateway.js` scans the local subnet and sends device inventory to the Supabase RPC `agent_sync` every two minutes using a site agent key.
+- The desktop client does not currently expose a separate authenticated application-version/heartbeat contract to the operations control plane. Add that only after a server-side, replay-resistant credential design is agreed; never treat the site agent key as authority to execute commands on the desktop.
+
+### Existing assistant behavior
+- `smart-endpoint` already has an `attention_summary` tool for operational counts and scopes normal record lookups by the authenticated company and selected site.
+- This is an on-demand assistant summary, not a scheduled monitor: it does not by itself establish check freshness, incident deduplication, escalation, or durable incident history.
+- `smart-endpoint` currently has `verify_jwt=false`; inspect its complete request-authentication path and verify every caller before changing this setting. Do not infer that the public endpoint is safe or unsafe from the flag alone.
+
+### Verified security review leads
+- The active project is `wqggnimaglsikdusbvuh` in `eu-central-1`.
+- Supabase's security advisor reported three public-executable SECURITY DEFINER device functions: `agent_sync`, `ingest_position`, and `ingest_reading`. Direct ACL inspection confirmed `anon` and `authenticated` EXECUTE grants on these three functions. The advisor also reported 18 authenticated-executable SECURITY DEFINER functions, including `admin_activity`, `auth_company`, and `auth_role`.
+- The same advisor reported leaked-password protection disabled, and two RLS-enabled tables without policies: `paypal_events` and `wa_messages`.
+- These findings require function-body and caller-path review. In particular, device ingestion may intentionally use a site agent key. Do not revoke grants, alter auth settings, or change RLS policies until replacement access paths and regression tests exist.
+- The current `notifications` RLS policies explicitly bind both `auth.uid()` and `auth_company()`, with site membership validation. Preserve this boundary.
+
+### Required implementation sequence for this section
+1. Locate and test the authoritative platform-operator identity and the exact admin read paths; do not trust a client-side `is_admin` flag by itself.
+2. Add append-only monitoring check history and incident/event records with platform-vs-tenant scope, deterministic fingerprints, status transitions, retention, and strict RLS.
+3. Add a server-side scheduled monitor with freshness semantics, bounded timeouts, deduplication, and a kill switch. Missing telemetry is unknown/degraded, never healthy.
+4. Route platform incidents to platform operators and tenant incidents only to authorized company/site recipients. Keep the existing per-user bell policies intact.
+5. Add the Andy operations view in the shared web app, then browser/mobile acceptance tests. Because Electron loads the same app, verify the same view in the desktop shell.
+6. Add desktop heartbeat only with a dedicated authenticated telemetry contract and tests; keep the network scanner's existing site-key flow separate.
+7. Run staging tests for cross-company isolation, alert fan-out, duplicate events, stale checks, retry storms, and kill-switch behavior. Only then request release approval.

@@ -178,3 +178,15 @@ Read-only inspection of the live database and the repository's current main bran
 - The active `smart-endpoint` Edge Function is configured with `verify_jwt=false`, but its handler currently performs its own Supabase Auth user validation. Do not weaken or repurpose that path. A future operator endpoint must validate the bearer token with Auth, resolve the authenticated user ID server-side, check the trusted platform-operator source, fail closed, and return only the minimal monitoring fields needed.
 
 **Decision:** pause operator-console/endpoint implementation at the identity boundary. Continue with non-privileged monitoring plumbing and test design only. First establish and document the authoritative platform-admin provisioning mechanism (including who can grant/revoke, how it is audited, and how access is removed). No live data, grants, policies, functions, secrets, or Edge Function settings were changed during this audit.
+
+
+### Additional privilege/default review — 2026-12-10
+
+A further read-only catalog check confirms:
+
+- `profiles.is_admin` has a database default of `false`.
+- The `profiles` table is owned by `postgres`; the live role grants include table-level INSERT/UPDATE for `service_role` (and table-level DML grants for `authenticated`, still constrained by RLS). The service-role profile update path is therefore a privileged route that must be traced to its actual callers and operator controls before the admin flag can be treated as fully governed.
+- No authenticated column-specific grant for `is_admin` was present in the catalog output; this is not a substitute for evaluating the effective table-level privileges and RLS policies.
+- The inspected role memberships show the PostgREST `authenticator` role can assume `authenticated`, `anon`, and `service_role` as designed. This does not establish that end users can assume `service_role`; the API credential boundary and all server-side secret consumers still need to be verified.
+
+The identity lifecycle remains unverified. Continue to fail closed and do not ship an operator UI or privileged endpoint until the service-role credential custody, callers, and grant/revoke audit process are documented.

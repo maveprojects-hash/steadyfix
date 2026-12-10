@@ -516,3 +516,19 @@ References checked:
 - Supabase Auth integration for Edge Functions: `https://supabase.com/docs/guides/functions/auth-legacy-jwt`
 
 Documentation and architecture review only. No API keys or secrets were created, read, rotated, or changed; no Edge Function or scheduler was deployed; production remains untouched.
+
+
+### Sandbox baseline security finding — companies/sites RLS — 2026-12-10
+
+The Supabase security advisor for the disposable Andy sandbox reports two critical findings: RLS is disabled on `public.companies` and `public.sites`.
+
+A read-only catalog inspection confirmed:
+- `relrowsecurity = false` and `relforcerowsecurity = false` for both tables.
+- Neither table has any PostgreSQL RLS policies.
+- Table ACLs include `anon` and `authenticated` alongside the owner/service roles.
+
+These are shared core tenancy tables and the finding is outside the scope of the Andy monitoring migration. Do not enable RLS or revoke grants as an incidental Andy change: that could break existing signup, company/site resolution, invitations, desktop/app flows, or backend functions. Before any sandbox or production remediation, map every consumer, inspect existing access patterns and intended company/site visibility, design explicit least-privilege policies, and run full signup/invite, tenant-isolation, app/desktop and operational regression suites. Confirm the production project's own state independently; sandbox findings must not be assumed to describe production.
+
+This is a verified sandbox baseline exposure and a blocking security issue for any claim that the sandbox is generally security-clean. It does not establish that data was accessed or that production is affected. No grants, policies, tables, or production resources were changed during this inspection.
+
+The same sandbox check confirmed `andy_monitor_worker` remains NOLOGIN and without elevated attributes or `service_role` membership; no `andy_monitor_scheduler` role or Edge Functions are present. CI run #1995 (run ID 48605365202) passed all 18 substantive syntax, regression, browser PDF/native-share, purchase-order and work-order checks for the preceding documentation commit. This CI result does not remediate the RLS findings.

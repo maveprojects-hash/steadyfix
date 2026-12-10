@@ -113,10 +113,7 @@ BEGIN
       WHERE fingerprint='worker-platform-incident-0001') <> 2 THEN
     RAISE EXCEPTION 'Worker repeat upsert did not increment occurrence_count exactly once';
   END IF;
-  IF (SELECT title FROM public.andy_incidents
-      WHERE fingerprint='worker-platform-incident-0001') <> 'Synthetic worker incident' THEN
-    RAISE EXCEPTION 'Worker repeat upsert changed incident title';
-  END IF;
+
 END
 \$worker_repeat_assert\$;
 INSERT INTO public.andy_incident_events(incident_id,event_type,summary)
@@ -168,6 +165,14 @@ BEGIN
 END
 \$\$;
 RESET ROLE;
+DO \$worker_repeat_content_assert\$
+BEGIN
+  IF (SELECT title FROM public.andy_incidents
+      WHERE fingerprint='worker-platform-incident-0001') <> 'Synthetic worker incident' THEN
+    RAISE EXCEPTION 'Worker repeat upsert changed incident title';
+  END IF;
+END
+\$worker_repeat_content_assert\$;
 
 -- Scheduler has no monitoring-table grants and cannot assume the worker identity.
 SET ROLE andy_monitor_scheduler;

@@ -280,3 +280,38 @@ This matrix is a target, not a claim about current deployed permissions. The pre
 The current foundation migration grants the existing Supabase `service_role` table-level `SELECT/INSERT/UPDATE` on `andy_incidents`, `SELECT/INSERT` on `andy_monitor_checks` and `SELECT/INSERT` on `andy_incident_events`. It explicitly revokes event UPDATE/DELETE/TRUNCATE. This is acceptable only as a server-side foundation boundary for the current test model; it is **not** the final dedicated-worker permission design. In particular, table-level incident UPDATE would allow that broad role to change lifecycle and acknowledgement fields, so the existing `service_role` must not be handed to a new worker or scheduler.
 
 Before a real worker is implemented, replace broad table-level writer access with a reviewed narrow interface: ideally dedicated database role grants limited to approved columns/operations, or narrowly scoped database functions with fixed SQL and validated arguments. Test both allowed operations and explicit denial of every other table/column/action. Do not rely on RLS alone for a role with `BYPASSRLS`.
+
+
+## Andy operational authority and customer-data privacy boundary — 2026-12-10
+
+The product requirement is **broad operational authority without unrestricted personal-data authority**. Andy is responsible for configuring and maintaining the STEADYFIX system for each subscribing client, but must not become a general-purpose administrator of that client's private information.
+
+### Permitted operational scope (subject to tenant scope and policy)
+
+- Configure company-specific application and desktop experience, enabled modules, industry layouts, workflows, operational settings, and approved integrations without changing the shared core product or another company's environment.
+- Set up operational schedules, maintenance plans, work queues, departments, asset/service workflows, and operational role assignments.
+- Monitor application, database, integration, device/desktop, security-posture, and service-health signals; run approved diagnostics and bounded, reversible system-level repairs.
+- Inspect subscription and invoice metadata required for billing operations: account/company reference, plan, amount due, currency, due date, provider-verified payment state, transaction/reference identifier, and subscription entitlement.
+- Reconcile payment status against authoritative provider responses and the company's subscription terms. Apply the configured grace period, reminders, escalation, and access restriction/suspension policy when a payment is confirmed overdue or a subscription is otherwise legitimately inactive.
+- Restore the appropriate service entitlement after authoritative confirmation of payment or an authorized billing resolution.
+
+### Explicitly excluded customer information and high-impact actions
+
+Andy must not receive general access to personal profiles, identity documents, private contact details, personal messages, support conversation contents, passwords, authentication secrets, session tokens, payment-card/bank credentials, or the contents of customer business records merely because those records exist in the tenant. Monitoring evidence must use minimized metadata and sanitized references, not raw personal or message content.
+
+Andy must not change, export, disclose, or delete personal information; impersonate a user; reset credentials; grant itself or another actor elevated identity privileges; change trusted platform-admin status; or bypass tenant/site access controls. Where a workflow genuinely requires personal information, the user or an explicitly authorized human administrator handles that step through the existing protected interface. Operational role assignment is limited to predefined company roles and cannot confer platform-operator authority.
+
+### Payment enforcement safeguards
+
+- Payment state must come from a verified payment-provider event/API response or an independently reconciled trusted billing record—not a client-side flag, an unverified webhook payload, or an AI inference.
+- Apply the exact plan terms and configured grace period; account for pending, delayed, disputed, refunded, reversed, and duplicate events before changing entitlement.
+- Before restriction, record the authoritative reason, relevant billing reference, policy/version, timestamps, and notification/escalation outcome. Give the customer the configured notice and a clear billing-resolution route.
+- Restrict only the contracted service entitlement. Do not delete customer data, erase history, or block access to essential billing/support/appeal information as a payment response.
+- Restore access idempotently after verified settlement or an authorized exception. Ambiguous or conflicting billing states must be escalated for human review rather than triggering automatic suspension.
+- Refunds, chargebacks, payment-method changes, financial adjustments, and contract exceptions remain human-approved actions.
+
+### Authorization implementation rule
+
+Represent Andy's authority as separate server-side capabilities, not one all-powerful admin flag: for example, `tenant.configuration.manage`, `operations.schedule.manage`, `operations.health.read`, `security.posture.read`, `billing.subscription.read`, and `billing.entitlement.enforce`. Each capability must be checked against the authenticated company/site and a versioned policy on the server. Sensitive identity, personal-data, financial-instrument, platform-security, and production-release capabilities are absent from Andy's grant set and require a separate authorized human path.
+
+This is the target product authorization contract, not a claim that these capabilities are currently implemented or deployed. The current monitoring foundation does not grant Andy any new production permissions. Implement each capability separately with positive and negative tests, audit history, staging acceptance, and explicit release approval.

@@ -124,11 +124,9 @@ BEGIN
     RAISE EXCEPTION 'Worker unexpectedly read support tickets';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
-  BEGIN
-    SET ROLE service_role;
-    RAISE EXCEPTION 'Worker unexpectedly assumed service_role';
-  EXCEPTION WHEN insufficient_privilege THEN NULL;
-  END;
+  IF pg_has_role(current_user,'service_role','MEMBER') THEN
+    RAISE EXCEPTION 'Worker is a member of service_role';
+  END IF;
 END
 \$\$;
 RESET ROLE;
@@ -143,11 +141,9 @@ BEGIN
     RAISE EXCEPTION 'Scheduler unexpectedly wrote monitoring data';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
-  BEGIN
-    SET ROLE andy_monitor_worker;
-    RAISE EXCEPTION 'Scheduler unexpectedly assumed worker identity';
-  EXCEPTION WHEN insufficient_privilege THEN NULL;
-  END;
+  IF pg_has_role(current_user,'andy_monitor_worker','MEMBER') THEN
+    RAISE EXCEPTION 'Scheduler is a member of worker role';
+  END IF;
 END
 \$\$;
 RESET ROLE;

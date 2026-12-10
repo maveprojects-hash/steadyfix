@@ -484,3 +484,16 @@ This confirms that the hosted sandbox has qualified the worker's database grants
 The docs-only follow-up commit `89ed0ada4ed7c43fdd76603c729ab8d3149d53a4` was covered by GitHub Actions run #1992 (run ID `48597048320`). The workflow completed successfully, including all 18 substantive quality/browser steps. This validates the repository state and regression suite; it does not change the hosted execution limitation.
 
 **Next implementation gate:** prove an authenticated, least-privilege worker session and its credential issuance, rotation, and revocation in the isolated project. Only after that should a distinct scheduler principal and kill-switch/recovery path be implemented and tested. No production resources were changed.
+
+
+### Supabase Edge Function credential capability review — 2026-12-10
+
+Current Supabase documentation was checked before selecting an execution design. The hosted Edge Function runtime exposes project-level publishable keys and secret API keys by default; the secret key bypasses RLS. Legacy `SUPABASE_SERVICE_ROLE_KEY` is likewise documented as bypassing RLS and must never be exposed to browser or desktop clients.
+
+This confirms an important implementation constraint: simply moving the worker into an Edge Function does **not** create a least-privilege database identity. Using the default secret/service-role key would give the worker a broad project credential, contrary to the worker contract. A user JWT/publishable-key client preserves RLS, but does not itself grant the dedicated monitoring-writer capability.
+
+Therefore the current tool-supported deployment path cannot yet prove the desired worker boundary: the available function deployment action does not provide a separate secret-management/rotation action, and no dedicated authenticated worker credential has been provisioned. Do not deploy a placeholder function, pass a secret in source, or silently use the built-in broad secret key.
+
+**Architecture gate:** evaluate a separately managed worker runtime/credential store that can hold a narrowly scoped database credential, or design an explicitly authenticated fixed-purpose interface that does not rely on broad service-role access. Any chosen approach must prove credential custody, rotation, revocation, replay protection, scheduler separation, and actual effective database privileges in the isolated project before it is eligible for production review.
+
+Reference checked: Supabase Edge Function environment-variable documentation (`https://supabase.com/docs/guides/functions/secrets`). Documentation review only; no secrets were read or changed, and no function was deployed.

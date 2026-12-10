@@ -77,16 +77,32 @@ GRANT UPDATE (last_seen_at,occurrence_count)
 DROP POLICY IF EXISTS andy_worker_incidents_repeat_read ON public.andy_incidents;
 CREATE POLICY andy_worker_incidents_repeat_read ON public.andy_incidents
   FOR SELECT TO andy_monitor_worker
-  USING (check_key IN ('db-connectivity','document-delivery'));
+  USING (
+    check_key IN ('db-connectivity','document-delivery')
+    AND scope_type = 'platform' AND company_id IS NULL AND site_id IS NULL
+  );
 DROP POLICY IF EXISTS andy_worker_incidents_repeat_update ON public.andy_incidents;
 CREATE POLICY andy_worker_incidents_repeat_update ON public.andy_incidents
   FOR UPDATE TO andy_monitor_worker
-  USING (check_key IN ('db-connectivity','document-delivery'))
-  WITH CHECK (check_key IN ('db-connectivity','document-delivery'));
+  USING (
+    check_key IN ('db-connectivity','document-delivery')
+    AND scope_type = 'platform' AND company_id IS NULL AND site_id IS NULL
+  )
+  WITH CHECK (
+    check_key IN ('db-connectivity','document-delivery')
+    AND scope_type = 'platform' AND company_id IS NULL AND site_id IS NULL
+  );
 DROP POLICY IF EXISTS andy_worker_events_insert ON public.andy_incident_events;
 CREATE POLICY andy_worker_events_insert ON public.andy_incident_events
   FOR INSERT TO andy_monitor_worker
-  WITH CHECK (event_type IN ('detected','repeated','severity_changed'));
+  WITH CHECK (
+    event_type IN ('detected','repeated','severity_changed')
+    AND EXISTS (
+      SELECT 1 FROM public.andy_incidents i
+      WHERE i.id = incident_id AND i.scope_type = 'platform'
+        AND i.company_id IS NULL AND i.site_id IS NULL
+    )
+  );
 CREATE TABLE IF NOT EXISTS public.profiles(id uuid primary key, is_admin boolean default false);
 CREATE TABLE IF NOT EXISTS public.invoices(id uuid primary key, customer_data text);
 CREATE TABLE IF NOT EXISTS public.wa_messages(id uuid primary key, body text);

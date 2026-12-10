@@ -346,6 +346,10 @@ Do not assume that a custom role is narrow merely because it has a different nam
 
 The scheduler identity must be separate from the worker identity. It may trigger a registered job but must not connect as the worker, read monitoring evidence, or write database rows. A scheduler secret must not be sufficient to invoke arbitrary worker operations.
 
+### Database function security constraint
+
+A fixed-purpose database function is not automatically a safe boundary. The default design should use `SECURITY INVOKER` and ordinary grants. Do not add `SECURITY DEFINER` merely to make a worker write succeed: it executes with the function owner's privileges and can bypass the caller's RLS boundary. If a non-invoker function is proven unavoidable in an isolated prototype, it requires a separate security review of ownership, a non-exposed schema, pinned safe `search_path`, fully qualified object references, explicit revocation of default `PUBLIC` execution, minimal function-owner grants, argument validation, and negative tests using the actual worker credential. No function should accept SQL, relation names, arbitrary URLs, or dynamic commands. This is a design constraint only; no function or role has been created.
+
 ### Gate C — minimum worker operation contract
 
 The first worker release is observation-only. Its input contract is a versioned, registered check key plus bounded typed parameters and an authenticated run identifier. Its outputs are limited to:

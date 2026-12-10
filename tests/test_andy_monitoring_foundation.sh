@@ -57,11 +57,17 @@ GRANT INSERT ON public.andy_monitor_checks, public.andy_incidents, public.andy_i
 DROP POLICY IF EXISTS andy_worker_checks_insert ON public.andy_monitor_checks;
 CREATE POLICY andy_worker_checks_insert ON public.andy_monitor_checks
   FOR INSERT TO andy_monitor_worker
-  WITH CHECK (check_key IN ('db-connectivity','document-delivery'));
+  WITH CHECK (
+    check_key IN ('db-connectivity','document-delivery')
+    AND scope_type = 'platform' AND company_id IS NULL AND site_id IS NULL
+  );
 DROP POLICY IF EXISTS andy_worker_incidents_insert ON public.andy_incidents;
 CREATE POLICY andy_worker_incidents_insert ON public.andy_incidents
   FOR INSERT TO andy_monitor_worker
-  WITH CHECK (check_key IN ('db-connectivity','document-delivery'));
+  WITH CHECK (
+    check_key IN ('db-connectivity','document-delivery')
+    AND scope_type = 'platform' AND company_id IS NULL AND site_id IS NULL
+  );
 -- Repeat-observation prototype: expose only conflict-key metadata and the two
 -- mutable counters/timestamps. Lifecycle and descriptive fields remain ungrantable.
 GRANT SELECT (id,scope_type,company_id,site_id,fingerprint,check_key,last_seen_at,occurrence_count)
@@ -93,6 +99,22 @@ ON CONFLICT DO NOTHING;
 SET ROLE andy_monitor_worker;
 INSERT INTO public.andy_monitor_checks(check_key,scope_type,status,summary)
 VALUES ('db-connectivity','platform','healthy','Synthetic worker positive test');
+DO $worker_scope_assert$
+BEGIN
+  BEGIN
+    INSERT INTO public.andy_monitor_checks(check_key,scope_type,company_id,status)
+    VALUES ('db-connectivity','tenant','11111111-1111-4111-8111-111111111111','healthy');
+    RAISE EXCEPTION 'Worker unexpectedly created a tenant-scoped observation';
+  EXCEPTION WHEN insufficient_privilege OR check_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO public.andy_incidents(scope_type,company_id,fingerprint,check_key,severity,title)
+    VALUES ('tenant','11111111-1111-4111-8111-111111111111','worker-forged-tenant-0001','document-delivery','warning','Forged tenant incident');
+    RAISE EXCEPTION 'Worker unexpectedly created a tenant-scoped incident';
+  EXCEPTION WHEN insufficient_privilege OR check_violation THEN NULL;
+  END;
+END
+$worker_scope_assert$;
 INSERT INTO public.andy_incidents(scope_type,fingerprint,check_key,severity,title)
 VALUES ('platform','worker-platform-incident-0001','document-delivery','warning','Synthetic worker incident');
 -- Same fingerprint must update only repeat metadata, never lifecycle or content.

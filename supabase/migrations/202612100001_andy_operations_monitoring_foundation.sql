@@ -20,11 +20,7 @@ create table if not exists public.andy_monitor_checks (
   metadata jsonb not null default '{}'::jsonb,
   constraint andy_monitor_checks_scope_ck check (
     (scope_type = 'platform' and company_id is null and site_id is null)
-    or (scope_type = 'tenant' and company_id is not null
-        and (site_id is null or exists (
-          select 1 from public.sites s
-          where s.id = site_id and s.company_id = company_id
-        )))
+    or (scope_type = 'tenant' and company_id is not null)
   ),
   constraint andy_monitor_checks_summary_len check (length(summary) <= 1000),
   constraint andy_monitor_checks_evidence_len check (evidence_ref is null or length(evidence_ref) <= 500)

@@ -40,71 +40,8 @@ on conflict do nothing;
 
 \i $ROOT/supabase/migrations/202612100001_andy_operations_monitoring_foundation.sql
 
--- Disposable least-privilege worker prototype. This is a PostgreSQL role simulation,
--- not proof of hosted Supabase login, credential custody, or scheduler integration.
-DO \$\$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='andy_monitor_worker') THEN
-    CREATE ROLE andy_monitor_worker NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='andy_monitor_scheduler') THEN
-    CREATE ROLE andy_monitor_scheduler NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
-  END IF;
-END
-\$\$;
-GRANT USAGE ON SCHEMA public TO andy_monitor_worker;
-GRANT INSERT (check_key,scope_type,status,summary) ON public.andy_monitor_checks TO andy_monitor_worker;
-GRANT INSERT (scope_type,fingerprint,check_key,severity,title) ON public.andy_incidents TO andy_monitor_worker;
-GRANT INSERT (incident_id,event_type,summary) ON public.andy_incident_events TO andy_monitor_worker;
-DROP POLICY IF EXISTS andy_worker_checks_insert ON public.andy_monitor_checks;
-CREATE POLICY andy_worker_checks_insert ON public.andy_monitor_checks
-  FOR INSERT TO andy_monitor_worker
-  WITH CHECK (
-    check_key IN ('db-connectivity','document-delivery')
-    AND scope_type = 'platform' AND company_id IS NULL AND site_id IS NULL
-  );
-DROP POLICY IF EXISTS andy_worker_incidents_insert ON public.andy_incidents;
-CREATE POLICY andy_worker_incidents_insert ON public.andy_incidents
-  FOR INSERT TO andy_monitor_worker
-  WITH CHECK (
-    check_key IN ('db-connectivity','document-delivery')
-    AND scope_type = 'platform' AND company_id IS NULL AND site_id IS NULL
-  );
--- Repeat-observation prototype: expose only conflict-key metadata and the two
--- mutable counters/timestamps. Lifecycle and descriptive fields remain ungrantable.
-GRANT SELECT (id,scope_type,company_id,site_id,fingerprint,check_key,last_seen_at,occurrence_count)
-  ON public.andy_incidents TO andy_monitor_worker;
-GRANT UPDATE (last_seen_at,occurrence_count)
-  ON public.andy_incidents TO andy_monitor_worker;
-DROP POLICY IF EXISTS andy_worker_incidents_repeat_read ON public.andy_incidents;
-CREATE POLICY andy_worker_incidents_repeat_read ON public.andy_incidents
-  FOR SELECT TO andy_monitor_worker
-  USING (
-    check_key IN ('db-connectivity','document-delivery')
-    AND scope_type = 'platform' AND company_id IS NULL AND site_id IS NULL
-  );
-DROP POLICY IF EXISTS andy_worker_incidents_repeat_update ON public.andy_incidents;
-CREATE POLICY andy_worker_incidents_repeat_update ON public.andy_incidents
-  FOR UPDATE TO andy_monitor_worker
-  USING (
-    check_key IN ('db-connectivity','document-delivery')
-    AND scope_type = 'platform' AND company_id IS NULL AND site_id IS NULL
-  )
-  WITH CHECK (
-    check_key IN ('db-connectivity','document-delivery')
-    AND scope_type = 'platform' AND company_id IS NULL AND site_id IS NULL
-  );
-DROP POLICY IF EXISTS andy_worker_events_insert ON public.andy_incident_events;
-CREATE POLICY andy_worker_events_insert ON public.andy_incident_events
-  FOR INSERT TO andy_monitor_worker
-  WITH CHECK (
-    event_type IN ('detected','repeated','severity_changed')
-    AND EXISTS (
-      SELECT 1 FROM public.andy_incidents i
-      WHERE i.id = incident_id AND i.scope_type = 'platform'
-        AND i.company_id IS NULL AND i.site_id IS NULL
-    )
-  );
+\i $ROOT/supabase/migrations/202612100003_andy_monitor_worker_least_privilege.sql
+
 CREATE TABLE IF NOT EXISTS public.profiles(id uuid primary key, is_admin boolean default false);
 CREATE TABLE IF NOT EXISTS public.invoices(id uuid primary key, customer_data text);
 CREATE TABLE IF NOT EXISTS public.wa_messages(id uuid primary key, body text);

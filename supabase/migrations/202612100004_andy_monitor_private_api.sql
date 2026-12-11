@@ -223,6 +223,15 @@ alter function public.andy_record_monitor_incident(text, text, text, text, text)
 revoke andy_monitor_writer from postgres;
 revoke create on schema public from andy_monitor_writer;
 
+-- Ownership transfer can reapply managed default function privileges. Enforce
+-- the final ACL after the owner is the constrained NOLOGIN writer role.
+revoke all on function public.andy_record_monitor_check(text, text, text)
+  from public, anon, authenticated;
+revoke all on function public.andy_record_monitor_incident(text, text, text, text, text)
+  from public, anon, authenticated;
+grant execute on function public.andy_record_monitor_check(text, text, text) to service_role;
+grant execute on function public.andy_record_monitor_incident(text, text, text, text, text) to service_role;
+
 -- Functions in public are not executable by PUBLIC or tenant API roles.
 revoke all on function public.andy_record_monitor_check(text, text, text) from public, anon, authenticated;
 revoke all on function public.andy_record_monitor_incident(text, text, text, text, text) from public, anon, authenticated;

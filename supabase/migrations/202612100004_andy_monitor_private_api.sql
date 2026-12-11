@@ -22,9 +22,20 @@ begin
 end
 $roles$;
 
-alter role andy_monitor_worker nologin nosuperuser nocreatedb nocreaterole noinherit noreplication nobypassrls;
-alter role andy_monitor_writer nologin nosuperuser nocreatedb nocreaterole noinherit noreplication nobypassrls;
-alter role andy_monitor_scheduler nologin nosuperuser nocreatedb nocreaterole noinherit noreplication nobypassrls;
+-- CREATE ROLE above sets these attributes for newly created roles. Existing
+-- prototype roles are validated, not ALTERed: hosted Supabase does not grant
+-- this migration runner SUPERUSER, and changing SUPERUSER attributes requires it.
+DO $assert_roles$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE rolname IN ('andy_monitor_worker', 'andy_monitor_writer', 'andy_monitor_scheduler')
+      AND (rolcanlogin OR rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls OR rolinherit)
+  ) THEN
+    RAISE EXCEPTION 'Andy runtime roles must remain NOLOGIN, NOINHERIT, and non-privileged';
+  END IF;
+END
+$assert_roles$;
 
 -- No runtime role can assume another role or service_role.
 revoke andy_monitor_writer from andy_monitor_worker;

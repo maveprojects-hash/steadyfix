@@ -35,6 +35,15 @@ alter role andy_monitor_scheduler
 comment on role andy_monitor_scheduler is
   'NOLOGIN scheduler placeholder for future Andy monitoring orchestration; no monitoring-table grants or worker membership.';
 
+-- Explicitly remove any stale grants or role memberships if these identities
+-- already existed from an earlier non-production prototype.
+revoke all on public.andy_monitor_checks from andy_monitor_scheduler;
+revoke all on public.andy_incidents from andy_monitor_scheduler;
+revoke all on public.andy_incident_events from andy_monitor_scheduler;
+revoke andy_monitor_worker from andy_monitor_scheduler;
+revoke service_role from andy_monitor_worker;
+revoke andy_monitor_scheduler from andy_monitor_worker;
+
 -- Start from no direct access, then grant only the columns needed to record
 -- approved platform checks, incidents, repeat counters, and append-only events.
 revoke all on public.andy_monitor_checks from andy_monitor_worker;

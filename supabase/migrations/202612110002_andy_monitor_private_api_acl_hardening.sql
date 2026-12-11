@@ -16,14 +16,20 @@ grant execute on function public.andy_record_monitor_incident(text, text, text, 
 revoke all on public.andy_monitor_checks from andy_monitor_worker;
 revoke all on public.andy_incidents from andy_monitor_worker;
 revoke all on public.andy_incident_events from andy_monitor_worker;
-revoke all on public.andy_monitor_check_registry from andy_monitor_worker;
+DO $prototype_registry$
+BEGIN
+  IF to_regclass('public.andy_monitor_check_registry') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON public.andy_monitor_check_registry FROM andy_monitor_worker';
+    EXECUTE 'DROP POLICY IF EXISTS andy_worker_registry_read ON public.andy_monitor_check_registry';
+  END IF;
+END
+$prototype_registry$;
 
 drop policy if exists andy_worker_checks_insert on public.andy_monitor_checks;
 drop policy if exists andy_worker_incidents_insert on public.andy_incidents;
 drop policy if exists andy_worker_incidents_repeat_select on public.andy_incidents;
 drop policy if exists andy_worker_incidents_repeat_update on public.andy_incidents;
 drop policy if exists andy_worker_events_insert on public.andy_incident_events;
-drop policy if exists andy_worker_registry_read on public.andy_monitor_check_registry;
 
 -- No operator role needs to assume the inert worker identity.
 revoke andy_monitor_worker from postgres;

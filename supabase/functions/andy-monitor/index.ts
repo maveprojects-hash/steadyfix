@@ -86,7 +86,7 @@ Deno.serve(async (request: Request) => {
   }
 
   return json(200, {
-    status: "healthy",
+    status: "degraded",
     checks: {
       "db-connectivity": "healthy",
       "document-delivery": "unknown",

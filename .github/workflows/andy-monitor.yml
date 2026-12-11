@@ -1,0 +1,49 @@
+name: Andy monitoring heartbeat
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: andy-monitor-heartbeat
+  cancel-in-progress: true
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Invoke authenticated Andy monitor
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          ANDY_MONITOR_TRIGGER_SECRET: ${{ secrets.ANDY_MONITOR_TRIGGER_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$SUPABASE_URL" || -z "$SUPABASE_ANON_KEY" || -z "$ANDY_MONITOR_TRIGGER_SECRET" ]]; then
+            echo "Andy monitoring is not activated: required repository secrets are not configured."
+            exit 0
+          fi
+
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+          status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+            --request POST \
+            --header "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            --header "Content-Type: application/json" \
+            --header "x-andy-monitor-secret: $ANDY_MONITOR_TRIGGER_SECRET" \
+            --data '{}' \
+            "$SUPABASE_URL/functions/v1/andy-monitor")"
+
+          if [[ "$status" != "200" ]]; then
+            echo "Andy monitor endpoint returned HTTP $status."
+            cat "$response_file"
+            exit 1
+          fi
+
+          cat "$response_file"

@@ -430,3 +430,85 @@ if [[ "$concurrent_count" != "2" ]]; then
 fi
 
 echo "Andy monitoring PostgreSQL/RLS and concurrent repeat-upsert regression: PASS"
+
+# Verify the runtime boundary: only the server-side service_role can call
+# the allowlisted RPCs. No worker login or service_role credential is provisioned.
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -X <<SQL
+\\i $ROOT/supabase/migrations/202612100004_andy_monitor_private_api.sql
+\\i $ROOT/supabase/migrations/202612110002_andy_monitor_private_api_acl_hardening.sql
+DO \$rpc_acl_assert\$
+BEGIN
+  IF NOT has_function_privilege('service_role',
+       'public.andy_record_monitor_check(text,text,text)', 'EXECUTE')
+     OR NOT has_function_privilege('service_role',
+       'public.andy_record_monitor_incident(text,text,text,text,text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Server-side role is missing monitoring RPC execution';
+  END IF;
+  IF has_function_privilege('anon',
+       'public.andy_record_monitor_check(text,text,text)', 'EXECUTE')
+     OR has_function_privilege('authenticated',
+       'public.andy_record_monitor_check(text,text,text)', 'EXECUTE')
+     OR has_function_privilege('andy_monitor_worker',
+       'public.andy_record_monitor_check(text,text,text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Untrusted role can execute monitoring RPC';
+  END IF;
+  IF (SELECT rolcanlogin OR rolsuper OR rolbypassrls
+      FROM pg_roles WHERE rolname='andy_monitor_worker') THEN
+    RAISE EXCEPTION 'Andy worker placeholder unexpectedly has login or elevated attributes';
+  END IF;
+  IF has_table_privilege('andy_monitor_worker','public.andy_monitor_checks','INSERT')
+     OR has_table_privilege('andy_monitor_worker','public.andy_incidents','INSERT')
+     OR has_table_privilege('andy_monitor_worker','public.andy_incident_events','INSERT') THEN
+    RAISE EXCEPTION 'Andy worker placeholder unexpectedly has direct table writes';
+  END IF;
+END
+\$rpc_acl_assert\$;
+
+SET ROLE service_role;
+SELECT public.andy_record_monitor_check('db-connectivity', 'healthy', 'Private RPC synthetic check');
+SELECT public.andy_record_monitor_incident(
+  'document-delivery',
+  'private-api-regression-000001',
+  'warning',
+  'Private RPC regression',
+  'Synthetic private API incident'
+);
+DO \$rpc_input_assert\$
+BEGIN
+  BEGIN
+    PERFORM public.andy_record_monitor_check('arbitrary-key', 'healthy', 'must reject');
+    RAISE EXCEPTION 'Monitoring RPC accepted an unregistered check key';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL;
+  END;
+END
+\$rpc_input_assert\$;
+RESET ROLE;
+
+SET ROLE andy_monitor_scheduler;
+DO \$scheduler_acl_assert\$
+BEGIN
+  IF has_table_privilege(current_user,'public.andy_monitor_checks','INSERT')
+     OR has_table_privilege(current_user,'public.andy_incidents','INSERT')
+     OR has_table_privilege(current_user,'public.andy_incident_events','INSERT') THEN
+    RAISE EXCEPTION 'Scheduler placeholder unexpectedly has monitoring table writes';
+  END IF;
+END
+\$scheduler_acl_assert\$;
+RESET ROLE;
+SQL
+
+echo "Andy monitoring server-side RPC privilege regression: PASS"
+
+# Static guardrails for the server-side Edge Function and scheduled caller.
+EDGE_FUNCTION="$ROOT/supabase/functions/andy-monitor/index.ts"
+SCHEDULE="$ROOT/.github/workflows/andy-monitor.yml"
+grep -Fq 'Deno.env.get("ANDY_MONITOR_TRIGGER_SECRET")' "$EDGE_FUNCTION"
+grep -Fq 'Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")' "$EDGE_FUNCTION"
+grep -Fq 'p_status: "unknown"' "$EDGE_FUNCTION"
+grep -Fq 'status: "degraded"' "$EDGE_FUNCTION"
+if grep -Fq 'SUPABASE_SERVICE_ROLE_KEY' "$SCHEDULE"; then
+  echo "The GitHub scheduler must never hold the Supabase service-role key" >&2
+  exit 1
+fi
+
+echo "Andy Edge Function secret and unknown-state static guardrails: PASS"

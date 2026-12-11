@@ -1,0 +1,27 @@
+name: Andy monitoring function checks
+
+on:
+  pull_request:
+    paths:
+      - "supabase/functions/andy-monitor/**"
+      - ".github/workflows/andy-monitor-typecheck.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "supabase/functions/andy-monitor/**"
+      - ".github/workflows/andy-monitor-typecheck.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  deno-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Andy monitoring Edge Function
+        run: deno check supabase/functions/andy-monitor/index.ts

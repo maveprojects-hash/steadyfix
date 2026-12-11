@@ -1,11 +1,23 @@
 # Andy monitoring runtime activation
 
-This runtime is intentionally inactive until the release owner completes staging acceptance.
+The production runtime is intentionally inactive until the release owner completes staging acceptance.
+
+## Current disposable sandbox status (2026-12-11)
+
+- The Andy foundation, private monitoring API, and RPC ACL-hardening migrations have been applied to the isolated `STEADYFIX Andy Operations Sandbox` project only.
+- The `andy-monitor` Edge Function is deployed there with platform JWT verification enabled.
+- The custom `ANDY_MONITOR_TRIGGER_SECRET` and GitHub Actions repository secrets have not been provisioned; the endpoint therefore fails closed and the five-minute heartbeat is not active.
+- A rollback-only service-role RPC probe succeeded. ACL verification confirms `anon`, `authenticated`, and the worker placeholder cannot execute either monitoring RPC; only `service_role` can.
+- No production project, migration, secret, function, or schedule has been changed.
+- The disposable sandbox's security advisor reports RLS disabled on its empty fixture tables `public.companies` and `public.sites`. Do not enable RLS without defining and validating the intended policies; this is a separate staging-fixture issue, not a reason to change production.
+
+
 
 ## Components
 
 - `supabase/functions/andy-monitor/index.ts` is the authenticated server-side endpoint.
 - `202612100004_andy_monitor_private_api.sql` creates narrowly validated database RPCs.
+- `202612110002_andy_monitor_private_api_acl_hardening.sql` removes legacy direct-worker grants and enforces the final RPC execution ACL after ownership transfer.
 - `.github/workflows/andy-monitor.yml` invokes the endpoint every five minutes after the workflow reaches the default branch.
 - The GitHub workflow holds only the public/anon API key and a dedicated trigger secret. It must never hold the Supabase service-role key.
 - The Edge Function uses the project-managed `SUPABASE_SERVICE_ROLE_KEY` only on the server side.

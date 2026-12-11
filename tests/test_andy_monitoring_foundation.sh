@@ -431,64 +431,69 @@ fi
 
 echo "Andy monitoring PostgreSQL/RLS and concurrent repeat-upsert regression: PASS"
 
-# Replace the direct-role prototype with the private API boundary and prove that
-# the worker cannot enter public schema or touch tables directly.
+# Verify the runtime boundary: only the server-side service_role can call
+# the allowlisted RPCs. No worker login or service_role credential is provisioned.
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -X <<SQL
 \\i $ROOT/supabase/migrations/202612100004_andy_monitor_private_api.sql
-SET ROLE andy_monitor_worker;
-DO \$private_boundary_assert\\$
+DO \\$rpc_acl_assert\\$
 BEGIN
-  IF has_schema_privilege(current_user, 'public', 'USAGE') THEN
-    RAISE EXCEPTION 'Worker unexpectedly retains public schema usage';
+  IF NOT has_function_privilege('service_role',
+       'public.andy_record_monitor_check(text,text,text)', 'EXECUTE')
+     OR NOT has_function_privilege('service_role',
+       'public.andy_record_monitor_incident(text,text,text,text,text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Server-side role is missing monitoring RPC execution';
   END IF;
-  IF has_table_privilege(current_user, 'public.andy_monitor_checks', 'INSERT')
-     OR has_table_privilege(current_user, 'public.andy_incidents', 'INSERT')
-     OR has_table_privilege(current_user, 'public.andy_incident_events', 'INSERT') THEN
-    RAISE EXCEPTION 'Worker unexpectedly retains direct table writes';
+  IF has_function_privilege('anon',
+       'public.andy_record_monitor_check(text,text,text)', 'EXECUTE')
+     OR has_function_privilege('authenticated',
+       'public.andy_record_monitor_check(text,text,text)', 'EXECUTE')
+     OR has_function_privilege('andy_monitor_worker',
+       'public.andy_record_monitor_check(text,text,text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Untrusted role can execute monitoring RPC';
   END IF;
-  IF NOT has_function_privilege(current_user, 'andy_private.record_check(text,text,text)', 'EXECUTE')
-     OR NOT has_function_privilege(current_user, 'andy_private.record_incident(text,text,text,text,text)', 'EXECUTE') THEN
-    RAISE EXCEPTION 'Worker is missing its private monitoring API';
+  IF (SELECT rolcanlogin OR rolsuper OR rolbypassrls
+      FROM pg_roles WHERE rolname='andy_monitor_worker') THEN
+    RAISE EXCEPTION 'Andy worker placeholder unexpectedly has login or elevated attributes';
+  END IF;
+  IF has_table_privilege('andy_monitor_worker','public.andy_monitor_checks','INSERT')
+     OR has_table_privilege('andy_monitor_worker','public.andy_incidents','INSERT')
+     OR has_table_privilege('andy_monitor_worker','public.andy_incident_events','INSERT') THEN
+    RAISE EXCEPTION 'Andy worker placeholder unexpectedly has direct table writes';
   END IF;
 END
-\$private_boundary_assert\\$;
-SELECT andy_private.record_check('db-connectivity', 'healthy', 'Private API synthetic check');
-SELECT andy_private.record_incident(
+\\$rpc_acl_assert\\$;
+
+SET ROLE service_role;
+SELECT public.andy_record_monitor_check('db-connectivity', 'healthy', 'Private RPC synthetic check');
+SELECT public.andy_record_monitor_incident(
   'document-delivery',
   'private-api-regression-000001',
   'warning',
-  'Private API regression',
+  'Private RPC regression',
   'Synthetic private API incident'
 );
-DO \$private_input_assert\\$
+DO \\$rpc_input_assert\\$
 BEGIN
   BEGIN
-    PERFORM andy_private.record_check('arbitrary-key', 'healthy', 'must reject');
-    RAISE EXCEPTION 'Private API accepted an unregistered check key';
+    PERFORM public.andy_record_monitor_check('arbitrary-key', 'healthy', 'must reject');
+    RAISE EXCEPTION 'Monitoring RPC accepted an unregistered check key';
   EXCEPTION WHEN invalid_parameter_value THEN NULL;
   END;
-  BEGIN
-    PERFORM andy_private.record_incident(
-      'db-connectivity', 'private-api-tenant-forgery-0001',
-      'warning', 'must reject', ''
-    );
-    -- This call is still a platform incident; the API exposes no tenant scope.
-  EXCEPTION WHEN OTHERS THEN
-    RAISE;
-  END;
 END
-\$private_input_assert\\$;
+\\$rpc_input_assert\\$;
 RESET ROLE;
+
 SET ROLE andy_monitor_scheduler;
-DO \$private_scheduler_assert\\$
+DO \\$scheduler_acl_assert\\$
 BEGIN
-  IF has_schema_privilege(current_user, 'andy_private', 'USAGE')
-     OR has_schema_privilege(current_user, 'public', 'USAGE') THEN
-    RAISE EXCEPTION 'Scheduler unexpectedly has schema access';
+  IF has_table_privilege(current_user,'public.andy_monitor_checks','INSERT')
+     OR has_table_privilege(current_user,'public.andy_incidents','INSERT')
+     OR has_table_privilege(current_user,'public.andy_incident_events','INSERT') THEN
+    RAISE EXCEPTION 'Scheduler placeholder unexpectedly has monitoring table writes';
   END IF;
 END
-\$private_scheduler_assert\\$;
+\\$scheduler_acl_assert\\$;
 RESET ROLE;
 SQL
 
-echo "Andy private monitoring API isolation regression: PASS"
+echo "Andy monitoring server-side RPC privilege regression: PASS"

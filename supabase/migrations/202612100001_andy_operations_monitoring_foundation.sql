@@ -62,9 +62,42 @@ create table if not exists public.andy_incidents (
 );
 
 -- Enforce that a tenant site belongs to the same company recorded on the row.
--- The composite key makes this relationship enforceable by PostgreSQL, not just RLS.
-create unique index if not exists sites_id_company_id_uidx
-  on public.sites (id, company_id);
+-- Reuse an existing exact (id, company_id) unique key when present. Creating a
+-- second equivalent index wastes write work and triggers duplicate-index alerts.
+DO $andy_sites_unique_key$
+DECLARE
+  id_attnum smallint;
+  company_attnum smallint;
+BEGIN
+  SELECT attnum INTO id_attnum
+  FROM pg_attribute
+  WHERE attrelid = 'public.sites'::regclass AND attname = 'id' AND NOT attisdropped;
+
+  SELECT attnum INTO company_attnum
+  FROM pg_attribute
+  WHERE attrelid = 'public.sites'::regclass AND attname = 'company_id' AND NOT attisdropped;
+
+  IF id_attnum IS NULL OR company_attnum IS NULL THEN
+    RAISE EXCEPTION 'public.sites must contain id and company_id columns';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_index i
+    WHERE i.indrelid = 'public.sites'::regclass
+      AND i.indisunique
+      AND i.indisvalid
+      AND i.indpred IS NULL
+      AND i.indexprs IS NULL
+      AND i.indnkeyatts = 2
+      AND i.indkey[0] = id_attnum
+      AND i.indkey[1] = company_attnum
+  ) THEN
+    CREATE UNIQUE INDEX sites_id_company_id_uidx
+      ON public.sites (id, company_id);
+  END IF;
+END
+$andy_sites_unique_key$;
 
 DO $andy_site_company_fk$
 BEGIN

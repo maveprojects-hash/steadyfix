@@ -64,16 +64,16 @@ jobs:
         run: bash tests/test_quote_conversion_rpc.sh
       - name: Run concurrent stock adjustment PostgreSQL regression
         run: bash tests/test_stock_adjustment_rpc.sh
-
       - name: Run Logistics lifecycle and immutable audit PostgreSQL regression
         run: bash tests/test_logistics_audit.sh
-
       - name: Run Fleet assignment and duplicate-booking PostgreSQL regression
         run: bash tests/test_fleet_assignments.sh
-
       - name: Run device-ingestion PUBLIC privilege PostgreSQL regression
         run: bash tests/test_device_ingest_privileges.sh
-
+      - name: Run Andy monitoring and tenant-isolation PostgreSQL regression
+        run: bash tests/test_andy_monitoring_foundation.sh
+      - name: Run signup company atomicity and privilege PostgreSQL regression
+        run: bash tests/test_signup_company_rpc.sh
       - name: Install browser QA dependencies
         run: npm install --no-audit --no-fund
       - name: Install Chromium for document output tests

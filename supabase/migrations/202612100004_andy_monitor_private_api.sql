@@ -1,7 +1,7 @@
--- Andy monitor private API boundary.
--- The worker can execute only two narrowly validated SECURITY DEFINER entrypoints.
--- It receives no USAGE on public and no direct table privileges.
--- This is database isolation only; it does not provision a login, scheduler, or runtime.
+-- Andy monitoring persistence API.
+-- The monitoring worker has no database login and never receives service_role.
+-- A trusted server-side Edge Function calls these allowlisted RPCs with its
+-- server-only service_role key. Tenant-facing roles cannot execute the RPCs.
 
 begin;
 
@@ -26,7 +26,7 @@ alter role andy_monitor_worker nologin nosuperuser nocreatedb nocreaterole noinh
 alter role andy_monitor_writer nologin nosuperuser nocreatedb nocreaterole noinherit noreplication nobypassrls;
 alter role andy_monitor_scheduler nologin nosuperuser nocreatedb nocreaterole noinherit noreplication nobypassrls;
 
--- Never let runtime identities inherit one another or service_role.
+-- No runtime role can assume another role or service_role.
 revoke andy_monitor_writer from andy_monitor_worker;
 revoke andy_monitor_worker from andy_monitor_scheduler;
 revoke andy_monitor_writer from andy_monitor_scheduler;
@@ -34,14 +34,13 @@ revoke service_role from andy_monitor_worker;
 revoke service_role from andy_monitor_writer;
 revoke service_role from andy_monitor_scheduler;
 
--- Remove direct table access from the runtime identity, including grants that
--- may have been introduced by the earlier prototype migration.
+-- Remove any grants left by the earlier direct-worker prototype.
 revoke all on public.andy_monitor_checks from andy_monitor_worker;
 revoke all on public.andy_incidents from andy_monitor_worker;
 revoke all on public.andy_incident_events from andy_monitor_worker;
-revoke usage on schema public from andy_monitor_worker;
 
--- The private writer owns the narrow table grants and RLS policies. It is NOLOGIN.
+-- A non-login function owner with narrow table privileges. RLS still applies
+-- because this role is neither a table owner nor BYPASSRLS.
 grant usage on schema public to andy_monitor_writer;
 grant insert (check_key, scope_type, status, summary)
   on public.andy_monitor_checks to andy_monitor_writer;
@@ -111,11 +110,7 @@ create policy andy_writer_events_insert
     )
   );
 
-create schema if not exists andy_private;
-revoke all on schema andy_private from public, anon, authenticated;
-grant usage on schema andy_private to andy_monitor_worker;
-
-create or replace function andy_private.record_check(
+create or replace function public.andy_record_monitor_check(
   p_check_key text,
   p_status text,
   p_summary text
@@ -144,7 +139,7 @@ begin
 end
 $function$;
 
-create or replace function andy_private.record_incident(
+create or replace function public.andy_record_monitor_incident(
   p_check_key text,
   p_fingerprint text,
   p_severity text,
@@ -200,22 +195,23 @@ begin
 end
 $function$;
 
--- Transfer function ownership to a non-login role with only the required grants.
-grant create on schema andy_private to andy_monitor_writer;
-alter function andy_private.record_check(text, text, text) owner to andy_monitor_writer;
-alter function andy_private.record_incident(text, text, text, text, text) owner to andy_monitor_writer;
-revoke create on schema andy_private from andy_monitor_writer;
+-- The function owner is not a login and has only the grants above.
+grant create on schema public to andy_monitor_writer;
+alter function public.andy_record_monitor_check(text, text, text) owner to andy_monitor_writer;
+alter function public.andy_record_monitor_incident(text, text, text, text, text) owner to andy_monitor_writer;
+revoke create on schema public from andy_monitor_writer;
 
-revoke all on function andy_private.record_check(text, text, text) from public, anon, authenticated;
-revoke all on function andy_private.record_incident(text, text, text, text, text) from public, anon, authenticated;
-grant execute on function andy_private.record_check(text, text, text) to andy_monitor_worker;
-grant execute on function andy_private.record_incident(text, text, text, text, text) to andy_monitor_worker;
+-- Functions in public are not executable by PUBLIC or tenant API roles.
+revoke all on function public.andy_record_monitor_check(text, text, text) from public, anon, authenticated;
+revoke all on function public.andy_record_monitor_incident(text, text, text, text, text) from public, anon, authenticated;
+grant execute on function public.andy_record_monitor_check(text, text, text) to service_role;
+grant execute on function public.andy_record_monitor_incident(text, text, text, text, text) to service_role;
 
-comment on schema andy_private is
-  'Private, allowlisted Andy monitoring API. Runtime role has no public-schema access or direct monitoring-table privileges.';
 comment on role andy_monitor_writer is
-  'NOLOGIN SECURITY DEFINER owner for the allowlisted Andy monitoring API; narrowly scoped monitoring-table grants only.';
+  'NOLOGIN SECURITY DEFINER owner for the allowlisted Andy monitoring RPCs; narrowly scoped monitoring-table grants only.';
 comment on role andy_monitor_worker is
-  'NOLOGIN caller of private Andy monitoring functions only; no public schema usage or direct table grants.';
+  'NOLOGIN inert placeholder; no runtime login or database grants. Monitoring runs through a separately authenticated server-side endpoint.';
+comment on role andy_monitor_scheduler is
+  'NOLOGIN inert placeholder; scheduler must invoke the authenticated monitoring endpoint, not access database tables.';
 
 commit;

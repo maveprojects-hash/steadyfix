@@ -497,3 +497,17 @@ RESET ROLE;
 SQL
 
 echo "Andy monitoring server-side RPC privilege regression: PASS"
+
+# Static guardrails for the server-side Edge Function and scheduled caller.
+EDGE_FUNCTION="$ROOT/supabase/functions/andy-monitor/index.ts"
+SCHEDULE="$ROOT/.github/workflows/andy-monitor.yml"
+grep -Fq 'Deno.env.get("ANDY_MONITOR_TRIGGER_SECRET")' "$EDGE_FUNCTION"
+grep -Fq 'Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")' "$EDGE_FUNCTION"
+grep -Fq 'p_status: "unknown"' "$EDGE_FUNCTION"
+grep -Fq 'status: "degraded"' "$EDGE_FUNCTION"
+if grep -Fq 'SUPABASE_SERVICE_ROLE_KEY' "$SCHEDULE"; then
+  echo "The GitHub scheduler must never hold the Supabase service-role key" >&2
+  exit 1
+fi
+
+echo "Andy Edge Function secret and unknown-state static guardrails: PASS"

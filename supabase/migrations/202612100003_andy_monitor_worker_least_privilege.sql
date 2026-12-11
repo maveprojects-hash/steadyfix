@@ -17,6 +17,24 @@ $andy_worker_role$;
 alter role andy_monitor_worker
   nologin nosuperuser nocreatedb nocreaterole noinherit noreplication nobypassrls;
 
+
+-- Scheduler identity is separate from the worker and receives no table grants.
+-- It is a NOLOGIN placeholder for future scheduling infrastructure only.
+do $andy_scheduler_role$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'andy_monitor_scheduler') then
+    create role andy_monitor_scheduler
+      nologin nosuperuser nocreatedb nocreaterole noinherit noreplication nobypassrls;
+  end if;
+end
+$andy_scheduler_role$;
+
+alter role andy_monitor_scheduler
+  nologin nosuperuser nocreatedb nocreaterole noinherit noreplication nobypassrls;
+
+comment on role andy_monitor_scheduler is
+  'NOLOGIN scheduler placeholder for future Andy monitoring orchestration; no monitoring-table grants or worker membership.';
+
 -- Start from no direct access, then grant only the columns needed to record
 -- approved platform checks, incidents, repeat counters, and append-only events.
 revoke all on public.andy_monitor_checks from andy_monitor_worker;

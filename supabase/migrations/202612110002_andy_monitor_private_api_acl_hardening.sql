@@ -4,12 +4,18 @@
 
 begin;
 
+-- Run ACL changes as the function owner. The managed postgres role is not
+-- SUPERUSER, so it receives temporary membership only for this transaction.
+grant andy_monitor_writer to postgres;
+set local role andy_monitor_writer;
 revoke all on function public.andy_record_monitor_check(text, text, text)
   from public, anon, authenticated;
 revoke all on function public.andy_record_monitor_incident(text, text, text, text, text)
   from public, anon, authenticated;
 grant execute on function public.andy_record_monitor_check(text, text, text) to service_role;
 grant execute on function public.andy_record_monitor_incident(text, text, text, text, text) to service_role;
+reset role;
+revoke andy_monitor_writer from postgres;
 
 -- The direct database worker was abandoned in favor of the authenticated API.
 -- Keep the NOLOGIN placeholder, but remove its old direct table and policy path.

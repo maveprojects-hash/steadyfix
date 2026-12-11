@@ -435,6 +435,7 @@ echo "Andy monitoring PostgreSQL/RLS and concurrent repeat-upsert regression: PA
 # the allowlisted RPCs. No worker login or service_role credential is provisioned.
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -X <<SQL
 \\i $ROOT/supabase/migrations/202612100004_andy_monitor_private_api.sql
+\\i $ROOT/supabase/migrations/202612110002_andy_monitor_private_api_acl_hardening.sql
 DO \$rpc_acl_assert\$
 BEGIN
   IF NOT has_function_privilege('service_role',

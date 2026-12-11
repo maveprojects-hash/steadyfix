@@ -44,6 +44,7 @@ revoke all on public.andy_incident_events from andy_monitor_worker;
 grant usage on schema public to andy_monitor_writer;
 grant insert (check_key, scope_type, status, summary)
   on public.andy_monitor_checks to andy_monitor_writer;
+grant select (id) on public.andy_monitor_checks to andy_monitor_writer;
 grant insert (scope_type, fingerprint, check_key, severity, title, summary)
   on public.andy_incidents to andy_monitor_writer;
 grant select (id, scope_type, company_id, site_id, fingerprint, check_key,
@@ -59,6 +60,11 @@ drop policy if exists andy_worker_incidents_insert on public.andy_incidents;
 drop policy if exists andy_worker_incidents_repeat_read on public.andy_incidents;
 drop policy if exists andy_worker_incidents_repeat_update on public.andy_incidents;
 drop policy if exists andy_worker_events_insert on public.andy_incident_events;
+
+drop policy if exists andy_writer_checks_read on public.andy_monitor_checks;
+create policy andy_writer_checks_read
+  on public.andy_monitor_checks for select to andy_monitor_writer
+  using (scope_type = 'platform' and company_id is null and site_id is null);
 
 drop policy if exists andy_writer_checks_insert on public.andy_monitor_checks;
 create policy andy_writer_checks_insert

@@ -214,8 +214,13 @@ $function$;
 
 -- The function owner is not a login and has only the grants above.
 grant create on schema public to andy_monitor_writer;
+-- Supabase migrations execute as the managed postgres role, which is not a
+-- SUPERUSER. Grant temporary membership so it can SET ROLE for ownership
+-- transfer, then immediately remove that membership.
+grant andy_monitor_writer to postgres;
 alter function public.andy_record_monitor_check(text, text, text) owner to andy_monitor_writer;
 alter function public.andy_record_monitor_incident(text, text, text, text, text) owner to andy_monitor_writer;
+revoke andy_monitor_writer from postgres;
 revoke create on schema public from andy_monitor_writer;
 
 -- Functions in public are not executable by PUBLIC or tenant API roles.

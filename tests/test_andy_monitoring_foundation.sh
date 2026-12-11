@@ -15,6 +15,10 @@ create schema if not exists auth;
 create table if not exists auth.users(id uuid primary key);
 create table if not exists public.companies(id uuid primary key);
 create table if not exists public.sites(id uuid primary key, company_id uuid not null references public.companies(id));
+-- Model installations where this composite key already exists. The foundation
+-- migration must reuse it rather than creating a duplicate equivalent index.
+create unique index if not exists sites_id_company_id_fixture_uidx
+  on public.sites (id, company_id);
 create or replace function auth.uid() returns uuid language sql stable as
   \$\$ select nullif(current_setting('test.user_id', true),'')::uuid \$\$;
 create or replace function public.auth_company() returns uuid language sql stable as
@@ -39,6 +43,27 @@ insert into auth.users values
 on conflict do nothing;
 
 \i $ROOT/supabase/migrations/202612100001_andy_operations_monitoring_foundation.sql
+
+DO \$sites_index_assert\$
+DECLARE
+  matching_indexes integer;
+BEGIN
+  SELECT count(*) INTO matching_indexes
+  FROM pg_index i
+  WHERE i.indrelid = 'public.sites'::regclass
+    AND i.indisunique
+    AND i.indisvalid
+    AND i.indpred IS NULL
+    AND i.indexprs IS NULL
+    AND i.indnkeyatts = 2
+    AND i.indkey[0] = (SELECT attnum FROM pg_attribute WHERE attrelid = 'public.sites'::regclass AND attname = 'id' AND NOT attisdropped)
+    AND i.indkey[1] = (SELECT attnum FROM pg_attribute WHERE attrelid = 'public.sites'::regclass AND attname = 'company_id' AND NOT attisdropped);
+
+  IF matching_indexes <> 1 THEN
+    RAISE EXCEPTION 'Expected one reusable sites(id, company_id) unique index, found %', matching_indexes;
+  END IF;
+END
+\$sites_index_assert\$;
 
 -- Disposable least-privilege worker prototype. This is a PostgreSQL role simulation,
 -- not proof of hosted Supabase login, credential custody, or scheduler integration.

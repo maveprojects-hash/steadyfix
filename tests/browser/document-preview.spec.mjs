@@ -15,7 +15,7 @@ function makeHarness() {
   html = html.replace(/<script src="industry_workspaces\.js(?:\?[^\"]*)?"><\/script>/, '');
   html = html.replace(
     /aiInit\(\);\s*boot\(\);\s*intro\(\);/,
-    'window.__SF_TEST_API__={docHtml,ovl,shareHtml,setCompany(v){CS=v;CO=v.label||"STEADYFIX Browser QA";}};',
+    'window.__SF_TEST_API__={docHtml,ovl,shareHtml,setCompany(v){CS=v;CO=v.label||"STEADYFIX Browser QA";},setAndyReady(){me={full_name:"Browser QA",role:"owner"};LOCK=false;}};window.__SF_TEST_API__.setAndyReady();aiInit();',
   );
   if (!html.includes('window.__SF_TEST_API__')) {
     throw new Error('Could not create document-renderer browser harness from maintdesk_app.html');
@@ -281,17 +281,6 @@ test('Andy stays beside Industry Quick Access in the sticky header on phone and 
   for (const viewport of [{ width: 390, height: 844 }, { width: 1365, height: 900 }]) {
     await loadHarness(page, viewport);
     await page.evaluate(() => {
-      const button = document.createElement('button');
-      button.id = 'aib';
-      button.className = 'sf-ai-floating';
-      button.type = 'button';
-      button.textContent = '✨ Andy AI';
-      button.setAttribute('aria-label', 'Open Andy AI operations assistant');
-      document.querySelector('#industryQuickAccessBtn')?.parentElement?.insertAdjacentElement('afterend', button);
-      const panel = document.createElement('div');
-      panel.id = 'ai';
-      panel.textContent = 'Andy assistant panel';
-      document.body.appendChild(panel);
       const spacer = document.createElement('div');
       spacer.style.height = '1800px';
       document.querySelector('main')?.appendChild(spacer);
@@ -314,6 +303,11 @@ test('Andy stays beside Industry Quick Access in the sticky header on phone and 
     expect(before.directlyAfterQuickAccess).toBeTruthy();
     expect(before.visible).toBeTruthy();
     expect(before.andyText).toContain('Andy');
+
+    await page.locator('#aib').click();
+    await expect(page.locator('#ai')).toHaveClass(/on/);
+    await page.locator('#aib').click();
+    await expect(page.locator('#ai')).not.toHaveClass(/on/);
 
     await page.evaluate(() => window.scrollTo(0, 1100));
     const after = await page.evaluate(() => {

@@ -279,6 +279,9 @@ test('PDF download and native file-share handoff contain a rendered non-blank pa
 
 test('Andy stays beside Industry Quick Access in the sticky header on phone and desktop while scrolling', async ({ page }) => {
   for (const viewport of [{ width: 390, height: 844 }, { width: 1365, height: 900 }]) {
+    // page.setContent reuses the document realm; navigate away first so top-level
+    // const/let declarations from the previous viewport cannot collide.
+    await page.goto('about:blank');
     await loadHarness(page, viewport);
     await page.evaluate(() => {
       const spacer = document.createElement('div');

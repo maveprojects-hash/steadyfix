@@ -15,7 +15,7 @@ function makeHarness() {
   html = html.replace(/<script src="industry_workspaces\.js(?:\?[^\"]*)?"><\/script>/, '');
   html = html.replace(
     /aiInit\(\);\s*boot\(\);\s*intro\(\);/,
-    'window.__SF_TEST_API__={docHtml,ovl,shareHtml,setCompany(v){CS=v;CO=v.label||"STEADYFIX Browser QA";}};',
+    'window.__SF_TEST_API__={docHtml,ovl,shareHtml,setCompany(v){CS=v;CO=v.label||"STEADYFIX Browser QA";},setAndyReady(){me={full_name:"Browser QA",role:"owner"};LOCK=false;}};window.__SF_TEST_API__.setAndyReady();aiInit();',
   );
   if (!html.includes('window.__SF_TEST_API__')) {
     throw new Error('Could not create document-renderer browser harness from maintdesk_app.html');
@@ -274,4 +274,63 @@ test('PDF download and native file-share handoff contain a rendered non-blank pa
   expect(shared.files[0].name).toBe('Quote_QUO-BROWSER-001.pdf');
   expect(shared.files[0].type).toBe('application/pdf');
   expect(shared.files[0].size).toBeGreaterThan(1500);
+});
+
+
+test('Andy stays beside Industry Quick Access in the sticky header on phone and desktop while scrolling', async ({ page }) => {
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1365, height: 900 }]) {
+    // page.setContent reuses the document realm; navigate away first so top-level
+    // const/let declarations from the previous viewport cannot collide.
+    await page.goto('about:blank');
+    await loadHarness(page, viewport);
+    await page.evaluate(() => {
+      const spacer = document.createElement('div');
+      spacer.style.height = '1800px';
+      document.querySelector('main')?.appendChild(spacer);
+    });
+
+    const before = await page.evaluate(() => {
+      const header = document.querySelector('header');
+      const quickAccess = document.querySelector('#industryQuickAccessBtn')?.parentElement;
+      const andy = document.querySelector('#aib');
+      const rect = andy?.getBoundingClientRect();
+      return {
+        sticky: getComputedStyle(header).position,
+        directlyAfterQuickAccess: quickAccess?.nextElementSibling === andy,
+        visible: !!rect && rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.right <= innerWidth,
+        headerTop: header?.getBoundingClientRect().top,
+        andyText: andy?.textContent,
+      };
+    });
+    expect(before.sticky).toBe('sticky');
+    expect(before.directlyAfterQuickAccess).toBeTruthy();
+    expect(before.visible).toBeTruthy();
+    expect(before.andyText).toContain('Andy');
+
+    await page.locator('#aib').click();
+    await expect(page.locator('#ai')).toHaveClass(/on/);
+    await page.locator('#ai .ai-h button').filter({ hasText: 'Close' }).click();
+    await expect(page.locator('#ai')).not.toHaveClass(/on/);
+
+    await page.evaluate(() => window.scrollTo(0, 1100));
+    const after = await page.evaluate(() => {
+      const header = document.querySelector('header');
+      const andy = document.querySelector('#aib');
+      const rect = andy?.getBoundingClientRect();
+      return {
+        headerTop: header?.getBoundingClientRect().top,
+        andyTop: rect?.top,
+        andyBottom: rect?.bottom,
+        visible: !!rect && rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.right <= innerWidth,
+        panelZ: Number.parseInt(getComputedStyle(document.querySelector('#ai')).zIndex || '0', 10),
+        headerZ: Number.parseInt(getComputedStyle(header).zIndex || '0', 10),
+      };
+    });
+    expect(after.headerTop).toBeGreaterThanOrEqual(-1);
+    expect(after.headerTop).toBeLessThanOrEqual(1);
+    expect(after.visible).toBeTruthy();
+    expect(after.andyTop).toBeGreaterThanOrEqual(-1);
+    expect(after.andyBottom).toBeLessThanOrEqual(viewport.height);
+    expect(after.panelZ).toBeGreaterThan(after.headerZ);
+  }
 });

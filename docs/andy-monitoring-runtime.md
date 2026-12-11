@@ -9,7 +9,7 @@ The production runtime is intentionally inactive until the release owner complet
 - The custom `ANDY_MONITOR_TRIGGER_SECRET` and GitHub Actions repository secrets have not been provisioned; the endpoint therefore fails closed and the five-minute heartbeat is not active.
 - A rollback-only service-role RPC probe succeeded. ACL verification confirms `anon`, `authenticated`, and the worker placeholder cannot execute either monitoring RPC; only `service_role` can.
 - No production project, migration, secret, function, or schedule has been changed.
-- The disposable sandbox's security advisor reports RLS disabled on its empty fixture tables `public.companies` and `public.sites`. Do not enable RLS without defining and validating the intended policies; this is a separate staging-fixture issue, not a reason to change production.
+- Hardened the disposable sandbox's empty fixture tables `public.companies` and `public.sites`: RLS is enabled, all table privileges are revoked from `anon` and `authenticated`, and no client policies are defined. `service_role` retains its required fixture access. The two simple JWT-claim helper functions now pin `search_path = pg_catalog`; they are not `SECURITY DEFINER` functions. The advisor may report an informational RLS-enabled/no-policy notice for these intentionally closed fixture tables and the private registry.
 
 
 

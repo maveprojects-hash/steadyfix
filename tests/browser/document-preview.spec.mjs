@@ -306,7 +306,7 @@ test('Andy stays beside Industry Quick Access in the sticky header on phone and 
 
     await page.locator('#aib').click();
     await expect(page.locator('#ai')).toHaveClass(/on/);
-    await page.locator('#aib').click();
+    await page.locator('#ai .ai-h button').filter({ hasText: 'Close' }).click();
     await expect(page.locator('#ai')).not.toHaveClass(/on/);
 
     await page.evaluate(() => window.scrollTo(0, 1100));

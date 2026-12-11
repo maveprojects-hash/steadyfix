@@ -435,7 +435,7 @@ echo "Andy monitoring PostgreSQL/RLS and concurrent repeat-upsert regression: PA
 # the allowlisted RPCs. No worker login or service_role credential is provisioned.
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -X <<SQL
 \\i $ROOT/supabase/migrations/202612100004_andy_monitor_private_api.sql
-DO \\$rpc_acl_assert\\$
+DO \$rpc_acl_assert\$
 BEGIN
   IF NOT has_function_privilege('service_role',
        'public.andy_record_monitor_check(text,text,text)', 'EXECUTE')
@@ -461,7 +461,7 @@ BEGIN
     RAISE EXCEPTION 'Andy worker placeholder unexpectedly has direct table writes';
   END IF;
 END
-\\$rpc_acl_assert\\$;
+\$rpc_acl_assert\$;
 
 SET ROLE service_role;
 SELECT public.andy_record_monitor_check('db-connectivity', 'healthy', 'Private RPC synthetic check');
@@ -472,7 +472,7 @@ SELECT public.andy_record_monitor_incident(
   'Private RPC regression',
   'Synthetic private API incident'
 );
-DO \\$rpc_input_assert\\$
+DO \$rpc_input_assert\$
 BEGIN
   BEGIN
     PERFORM public.andy_record_monitor_check('arbitrary-key', 'healthy', 'must reject');
@@ -480,11 +480,11 @@ BEGIN
   EXCEPTION WHEN invalid_parameter_value THEN NULL;
   END;
 END
-\\$rpc_input_assert\\$;
+\$rpc_input_assert\$;
 RESET ROLE;
 
 SET ROLE andy_monitor_scheduler;
-DO \\$scheduler_acl_assert\\$
+DO \$scheduler_acl_assert\$
 BEGIN
   IF has_table_privilege(current_user,'public.andy_monitor_checks','INSERT')
      OR has_table_privilege(current_user,'public.andy_incidents','INSERT')
@@ -492,7 +492,7 @@ BEGIN
     RAISE EXCEPTION 'Scheduler placeholder unexpectedly has monitoring table writes';
   END IF;
 END
-\\$scheduler_acl_assert\\$;
+\$scheduler_acl_assert\$;
 RESET ROLE;
 SQL
 

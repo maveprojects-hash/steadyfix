@@ -436,7 +436,7 @@ echo "Andy monitoring PostgreSQL/RLS and concurrent repeat-upsert regression: PA
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -X <<SQL
 \\i $ROOT/supabase/migrations/202612100004_andy_monitor_private_api.sql
 SET ROLE andy_monitor_worker;
-DO \\$private_boundary_assert\\$
+DO \$private_boundary_assert\\$
 BEGIN
   IF has_schema_privilege(current_user, 'public', 'USAGE') THEN
     RAISE EXCEPTION 'Worker unexpectedly retains public schema usage';
@@ -451,7 +451,7 @@ BEGIN
     RAISE EXCEPTION 'Worker is missing its private monitoring API';
   END IF;
 END
-\\$private_boundary_assert\\$;
+\$private_boundary_assert\\$;
 SELECT andy_private.record_check('db-connectivity', 'healthy', 'Private API synthetic check');
 SELECT andy_private.record_incident(
   'document-delivery',
@@ -460,7 +460,7 @@ SELECT andy_private.record_incident(
   'Private API regression',
   'Synthetic private API incident'
 );
-DO \\$private_input_assert\\$
+DO \$private_input_assert\\$
 BEGIN
   BEGIN
     PERFORM andy_private.record_check('arbitrary-key', 'healthy', 'must reject');
@@ -477,17 +477,17 @@ BEGIN
     RAISE;
   END;
 END
-\\$private_input_assert\\$;
+\$private_input_assert\\$;
 RESET ROLE;
 SET ROLE andy_monitor_scheduler;
-DO \\$private_scheduler_assert\\$
+DO \$private_scheduler_assert\\$
 BEGIN
   IF has_schema_privilege(current_user, 'andy_private', 'USAGE')
      OR has_schema_privilege(current_user, 'public', 'USAGE') THEN
     RAISE EXCEPTION 'Scheduler unexpectedly has schema access';
   END IF;
 END
-\\$private_scheduler_assert\\$;
+\$private_scheduler_assert\\$;
 RESET ROLE;
 SQL
 
